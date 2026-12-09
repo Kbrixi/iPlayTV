@@ -916,7 +916,7 @@ class MainActivity : Activity() {
             loadLogo(holder.image, poster)
             holder.itemView.setOnClickListener {
                 when (val it2 = items.getOrNull(holder.bindingAdapterPosition)) {
-                    is Movie -> VodPlayerActivity.start(this@MainActivity, it2)
+                    is Movie -> MovieActivity.open(this@MainActivity, it2)
                     is Series -> SeriesActivity.start(this@MainActivity, it2)
                 }
             }

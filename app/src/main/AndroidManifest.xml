@@ -47,6 +47,11 @@
             android:windowSoftInputMode="adjustNothing|stateHidden" />
 
         <activity
+            android:name=".MovieActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".SeriesActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

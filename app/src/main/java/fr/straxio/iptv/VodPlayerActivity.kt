@@ -145,6 +145,11 @@ class VodPlayerActivity : Activity() {
         index = savedInstanceState?.getInt(EXTRA_INDEX) ?: intent.getIntExtra(EXTRA_INDEX, 0)
         resumeMs = savedInstanceState?.getLong(KEY_POS, -1L) ?: -1L
         askResume = savedInstanceState == null
+        val startExtra = intent.getLongExtra(EXTRA_START, -1L)
+        if (savedInstanceState == null && startExtra >= 0) {
+            resumeMs = startExtra
+            askResume = false
+        }
         if (urls.isEmpty()) { finish(); return }
         index = index.coerceIn(0, urls.size - 1)
 
@@ -411,7 +416,7 @@ class VodPlayerActivity : Activity() {
             if (img != null) h.image.load(img) else { h.image.dispose(); h.image.setImageDrawable(null) }
             h.itemView.setOnClickListener {
                 when (val it2 = items.getOrNull(h.bindingAdapterPosition)) {
-                    is Movie -> { start(this@VodPlayerActivity, it2); finish() }
+                    is Movie -> { MovieActivity.open(this@VodPlayerActivity, it2); finish() }
                     is Series -> { SeriesActivity.start(this@VodPlayerActivity, it2); finish() }
                 }
             }
@@ -606,12 +611,14 @@ class VodPlayerActivity : Activity() {
         const val EXTRA_SERIES_ID = "seriesId"
         const val EXTRA_CATEGORY = "category"
         const val EXTRA_FROM_SERIES = "fromSeries"
+        const val EXTRA_START = "startMs"
         private const val KEY_POS = "pos"
 
         /** Un film. */
-        fun start(ctx: Context, m: Movie) {
+        fun start(ctx: Context, m: Movie, startMs: Long = -1L) {
             ctx.startActivity(
                 Intent(ctx, VodPlayerActivity::class.java)
+                    .putExtra(EXTRA_START, startMs)
                     .putExtra(EXTRA_URLS, arrayOf(m.url))
                     .putExtra(EXTRA_TITLES, arrayOf(m.name))
                     .putExtra(EXTRA_SUBTITLES, arrayOf(listOfNotNull(m.year, m.category).joinToString(" · ")))

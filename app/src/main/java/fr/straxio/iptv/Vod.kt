@@ -15,6 +15,19 @@ data class Movie(
     val added: Long = 0
 )
 
+data class MovieInfo(
+    val plot: String?,
+    val genre: String?,
+    val director: String?,
+    val cast: String?,
+    val duration: String?,
+    val releaseDate: String?,
+    val rating: String?,
+    val backdrop: String?,
+    val trailer: String?,
+    val cover: String?
+)
+
 data class Series(
     val id: String,
     val name: String,
@@ -48,11 +61,38 @@ object Vod {
     var seriesLoaded = false
 
     private val episodeCache = HashMap<String, List<Episode>>()
+    private val movieInfoCache = HashMap<String, MovieInfo>()
 
     fun invalidate() {
         movies = emptyList(); movieCategories = emptyList(); moviesLoaded = false
         series = emptyList(); seriesCategories = emptyList(); seriesLoaded = false
         episodeCache.clear()
+        movieInfoCache.clear()
+    }
+
+    /** Détails d'un film (Xtream). À appeler hors du thread principal ; null si indisponible. */
+    fun movieInfo(prefs: Prefs, m: Movie): MovieInfo? {
+        if (prefs.type != Prefs.TYPE_XTREAM || !m.url.contains("/movie/")) return null
+        movieInfoCache[m.url]?.let { return it }
+        val id = m.url.substringAfterLast('/').substringBefore('.')
+        val (_, b) = base(prefs)
+        val info = JSONObject(Http.getText("$b&action=get_vod_info&vod_id=${enc(id)}")).optJSONObject("info") ?: return null
+        fun s(k: String) = info.optString(k).takeIf { it.isNotBlank() && it != "null" }
+        val backdrop = info.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.isNotBlank() } ?: s("backdrop_path")
+        val mi = MovieInfo(
+            plot = s("plot") ?: s("description"),
+            genre = s("genre"),
+            director = s("director"),
+            cast = s("cast") ?: s("actors"),
+            duration = s("duration"),
+            releaseDate = s("releasedate") ?: s("release_date"),
+            rating = s("rating")?.takeIf { it != "0" && it != "0.0" },
+            backdrop = backdrop,
+            trailer = s("youtube_trailer"),
+            cover = s("movie_image") ?: s("cover_big")
+        )
+        movieInfoCache[m.url] = mi
+        return mi
     }
 
     fun isVodUrl(url: String) = url.contains("/movie/") || url.contains("/series/")

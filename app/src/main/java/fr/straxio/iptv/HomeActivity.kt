@@ -380,7 +380,7 @@ class HomeActivity : Activity() {
             if (poster != null) h.image.load(poster) else { h.image.dispose(); h.image.setImageDrawable(null) }
             h.itemView.setOnClickListener {
                 when (val it = items[h.bindingAdapterPosition]) {
-                    is Movie -> VodPlayerActivity.start(this@HomeActivity, it)
+                    is Movie -> MovieActivity.open(this@HomeActivity, it)
                     is Series -> SeriesActivity.start(this@HomeActivity, it)
                     is ResumeEntry -> VodPlayerActivity.resume(this@HomeActivity, it)
                 }
