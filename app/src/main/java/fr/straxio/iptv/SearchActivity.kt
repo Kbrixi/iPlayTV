@@ -106,16 +106,16 @@ class SearchActivity : Activity() {
             var error: String? = null
             try {
                 if (f == Filter.ALL || f == Filter.CHANNELS) {
-                    out += ChannelRepo.channels.asSequence()
-                        .filter { normalize(it.name).contains(q) }.take(60).toList()
+                    out.addAll(ChannelRepo.channels.asSequence()
+                        .filter { normalize(it.name).contains(q) }.take(60).toList())
                 }
                 if (f == Filter.ALL || f == Filter.MOVIES) {
                     if (!Vod.moviesLoaded) Vod.loadMovies(prefs)
-                    out += Vod.movies.asSequence().filter { normalize(it.name).contains(q) }.take(120).toList()
+                    out.addAll(Vod.movies.asSequence().filter { normalize(it.name).contains(q) }.take(120).toList())
                 }
                 if (f == Filter.ALL || f == Filter.SERIES) {
                     if (!Vod.seriesLoaded) Vod.loadSeries(prefs)
-                    out += Vod.series.asSequence().filter { normalize(it.name).contains(q) }.take(120).toList()
+                    out.addAll(Vod.series.asSequence().filter { normalize(it.name).contains(q) }.take(120).toList())
                 }
             } catch (t: Throwable) {
                 error = t.message ?: t.javaClass.simpleName
