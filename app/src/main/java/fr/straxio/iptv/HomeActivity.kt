@@ -92,7 +92,9 @@ class HomeActivity : Activity() {
         tileTv.setOnClickListener { openBrowse("tv") }
         tileMovies.setOnClickListener { openBrowse("movies") }
         tileSeries.setOnClickListener { openBrowse("series") }
-        findViewById<View>(R.id.pillSearch).setOnClickListener { openBrowse("search") }
+        findViewById<View>(R.id.pillSearch).setOnClickListener {
+            startActivity(Intent(this, SearchActivity::class.java))
+        }
         findViewById<View>(R.id.pillSettings).setOnClickListener { openSetup() }
         findViewById<View>(R.id.homeRetry).setOnClickListener { loadChannels() }
         findViewById<View>(R.id.homeSetup).setOnClickListener { openSetup() }
@@ -140,6 +142,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        showLastCrash()
         if (!prefs.isConfigured) {
             if (setupOpened) { finish(); return }
             setupOpened = true
@@ -160,6 +163,19 @@ class HomeActivity : Activity() {
         super.onDestroy()
         main.removeCallbacksAndMessages(null)
         executor.shutdownNow()
+    }
+
+    private fun showLastCrash() {
+        val f = App.crashFile(application)
+        if (!f.exists()) return
+        val text = runCatching { f.readText() }.getOrDefault("")
+        f.delete()
+        if (text.isBlank()) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("iPlayTV s'est arrêtée lors de la dernière utilisation")
+            .setMessage("Prends cet écran en photo et envoie-le pour correction :\n\n" + text.lines().take(14).joinToString("\n"))
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     // ---------------- Données ----------------

@@ -152,7 +152,7 @@ class MainActivity : Activity() {
                 val fromRail = old != null && (old in navs || old == navSettings)
                 if (!fromRail && new != navFor(section)) {
                     main.post { navFor(section).requestFocus() }
-                } else if (fromRail) {
+                } else if (fromRail && new != navSearch) {
                     showSection(sectionFor(new))
                 }
             }
@@ -227,6 +227,10 @@ class MainActivity : Activity() {
         v.findViewById<ImageView>(R.id.railIcon).setImageResource(icon)
         v.findViewById<TextView>(R.id.railLabel).text = label
         v.setOnClickListener {
+            if (v == navSearch) {
+                startActivity(Intent(this, SearchActivity::class.java))
+                return@setOnClickListener
+            }
             // OK sur une rubrique : entrer dans la liste.
             if (section == Section.SEARCH) searchInput.requestFocus()
             else if (section == Section.MOVIES || section == Section.SERIES) focusCategories()
@@ -330,7 +334,6 @@ class MainActivity : Activity() {
         val target = when (intent.getStringExtra(EXTRA_SECTION)) {
             "movies" -> Section.MOVIES
             "series" -> Section.SERIES
-            "search" -> Section.SEARCH
             "fav" -> Section.FAV
             else -> Section.TV
         }
