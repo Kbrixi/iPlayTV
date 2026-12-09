@@ -1,4 +1,4 @@
-# IPTV Player pour Formuler Z11 (Android TV)
+# iPlayTV — lecteur IPTV pour Formuler Z11 (Android TV)
 
 Lecteur IPTV léger, piloté à la télécommande.
 
@@ -20,11 +20,11 @@ Interface inspirée de Wave IPTV, pensée pour la télécommande :
 
 ## Compilation
 Chaque push sur `main` compile l'APK via GitHub Actions et le publie dans **Releases**
-(`formuler-iptv.apk`). La clé de signature est fixe (`keystore/`), donc les mises à jour
+(`iPlayTV.apk`). La clé de signature est fixe (`keystore/`), donc les mises à jour
 s'installent par-dessus la version précédente.
 
 ## Installation sur la Formuler
-1. Télécharger `formuler-iptv.apk` depuis la page Releases.
+1. Télécharger `iPlayTV.apk` depuis la page Releases.
 2. Le copier sur une clé USB, puis l'ouvrir depuis le gestionnaire de fichiers de la box
    (autoriser l'installation d'applications inconnues si demandé).
-3. L'application apparaît dans la liste des applications sous le nom **IPTV Player**.
+3. L'application apparaît dans la liste des applications sous le nom **iPlayTV**.

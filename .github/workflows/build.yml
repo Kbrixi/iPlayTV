@@ -1,8 +1,8 @@
-name: Build APK (IPTV)
+name: Build APK
 
 on:
   push:
-    branches: [iptv]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -27,18 +27,18 @@ jobs:
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Renommer l'APK
-        run: cp app/build/outputs/apk/release/app-release.apk formuler-iptv.apk
+        run: cp app/build/outputs/apk/release/app-release.apk iPlayTV.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: formuler-iptv-apk
-          path: formuler-iptv.apk
+          name: iPlayTV-apk
+          path: iPlayTV.apk
 
       - name: Publier la version
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: iptv-v1.0.${{ github.run_number }}
-          name: IPTV Player 1.0.${{ github.run_number }}
-          files: formuler-iptv.apk
-          make_latest: false
+          tag_name: v1.0.${{ github.run_number }}
+          name: iPlayTV 1.0.${{ github.run_number }}
+          files: iPlayTV.apk
+          make_latest: true
           target_commitish: ${{ github.sha }}

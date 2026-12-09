@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "FormulerIPTV"
+rootProject.name = "iPlayTV"
 include(":app")
