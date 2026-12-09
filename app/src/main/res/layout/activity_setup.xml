@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="640dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="40dp"
+        android:paddingBottom="40dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Configurer la source IPTV"
+            android:textColor="@color/text"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/typeGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/radioXtream"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="24dp"
+                android:background="@drawable/item_bg"
+                android:padding="12dp"
+                android:text="Xtream Codes"
+                android:textColor="@color/text"
+                android:textSize="18sp" />
+
+            <RadioButton
+                android:id="@+id/radioM3u"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/item_bg"
+                android:padding="12dp"
+                android:text="Liste M3U (URL)"
+                android:textColor="@color/text"
+                android:textSize="18sp" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:id="@+id/xtreamFields"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical">
+
+            <TextView style="@style/FieldLabel" android:text="Serveur (ex. http://monserveur.com:8080)" />
+            <EditText
+                android:id="@+id/editServer"
+                style="@style/Field"
+                android:inputType="textUri" />
+
+            <TextView style="@style/FieldLabel" android:text="Nom d'utilisateur" />
+            <EditText
+                android:id="@+id/editUser"
+                style="@style/Field"
+                android:inputType="text" />
+
+            <TextView style="@style/FieldLabel" android:text="Mot de passe" />
+            <EditText
+                android:id="@+id/editPass"
+                style="@style/Field"
+                android:inputType="textPassword" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/m3uFields"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView style="@style/FieldLabel" android:text="URL de la liste M3U" />
+            <EditText
+                android:id="@+id/editM3u"
+                style="@style/Field"
+                android:inputType="textUri" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnSave"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/button_bg"
+            android:paddingStart="32dp"
+            android:paddingEnd="32dp"
+            android:text="Enregistrer et charger"
+            android:textColor="@color/text"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/setupError"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="#FF6B6B"
+            android:textSize="16sp" />
+    </LinearLayout>
+</ScrollView>

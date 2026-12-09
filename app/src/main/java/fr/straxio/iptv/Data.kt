@@ -1,0 +1,256 @@
+package fr.straxio.iptv
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+const val USER_AGENT = "IPTVPlayer/1.0 (Linux; Android TV)"
+
+data class Channel(
+    val name: String,
+    val url: String,
+    val logo: String?,
+    val group: String
+)
+
+/** Réglages et favoris, stockés sur la box. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("iptv", Context.MODE_PRIVATE)
+
+    var type: String
+        get() = sp.getString("type", "") ?: ""
+        set(v) = sp.edit().putString("type", v).apply()
+    var server: String
+        get() = sp.getString("server", "") ?: ""
+        set(v) = sp.edit().putString("server", v).apply()
+    var user: String
+        get() = sp.getString("user", "") ?: ""
+        set(v) = sp.edit().putString("user", v).apply()
+    var pass: String
+        get() = sp.getString("pass", "") ?: ""
+        set(v) = sp.edit().putString("pass", v).apply()
+    var m3uUrl: String
+        get() = sp.getString("m3u", "") ?: ""
+        set(v) = sp.edit().putString("m3u", v).apply()
+    var lastCategory: String
+        get() = sp.getString("lastCategory", "") ?: ""
+        set(v) = sp.edit().putString("lastCategory", v).apply()
+
+    val isConfigured: Boolean
+        get() = when (type) {
+            TYPE_XTREAM -> server.isNotBlank() && user.isNotBlank()
+            TYPE_M3U -> m3uUrl.isNotBlank()
+            else -> false
+        }
+
+    fun favorites(): Set<String> = sp.getStringSet("favs", emptySet()) ?: emptySet()
+
+    fun isFavorite(c: Channel) = favorites().contains(favKey(c))
+
+    /** Retourne true si la chaîne est maintenant en favori. */
+    fun toggleFavorite(c: Channel): Boolean {
+        val set = favorites().toMutableSet()
+        val key = favKey(c)
+        val added = if (set.contains(key)) { set.remove(key); false } else { set.add(key); true }
+        sp.edit().putStringSet("favs", set).apply()
+        return added
+    }
+
+    // Clé indépendante des identifiants : nom + groupe.
+    private fun favKey(c: Channel) = c.group + "|" + c.name
+
+    companion object {
+        const val TYPE_XTREAM = "xtream"
+        const val TYPE_M3U = "m3u"
+    }
+}
+
+/** Liste chargée en mémoire, partagée entre les écrans. */
+object ChannelRepo {
+    var channels: List<Channel> = emptyList()
+    var groups: List<String> = emptyList()
+    var loaded = false
+    var playlist: List<Channel> = emptyList()
+
+    fun invalidate() {
+        loaded = false
+        channels = emptyList()
+        groups = emptyList()
+    }
+
+    /** À appeler hors du thread principal. */
+    fun load(prefs: Prefs) {
+        val list = when (prefs.type) {
+            Prefs.TYPE_XTREAM -> Xtream.load(prefs.server, prefs.user, prefs.pass)
+            Prefs.TYPE_M3U -> M3u.load(prefs.m3uUrl)
+            else -> throw IOException("Aucune source configurée")
+        }
+        if (list.isEmpty()) throw IOException("La liste ne contient aucune chaîne")
+        channels = list
+        groups = list.map { it.group }.distinct()
+        loaded = true
+    }
+}
+
+object Http {
+    fun open(url: String): HttpURLConnection {
+        var current = url
+        repeat(6) {
+            val conn = URL(current).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 20000
+            conn.readTimeout = 60000
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location") ?: throw IOException("Redirection invalide")
+                current = URL(URL(current), loc).toString()
+                conn.disconnect()
+            } else if (code >= 400) {
+                conn.disconnect()
+                throw IOException("Le serveur a répondu $code")
+            } else {
+                return conn
+            }
+        }
+        throw IOException("Trop de redirections")
+    }
+
+    fun getText(url: String): String {
+        val conn = open(url)
+        try {
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
+object M3u {
+    private val attr = Regex("""([\w-]+)="([^"]*)"""")
+
+    fun load(url: String): List<Channel> {
+        val conn = Http.open(url.trim())
+        try {
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { r ->
+                return parse(r.lineSequence())
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun parse(lines: Sequence<String>): List<Channel> {
+        val out = ArrayList<Channel>()
+        var name: String? = null
+        var logo: String? = null
+        var group: String? = null
+        var extGroup: String? = null
+        for (raw in lines) {
+            val line = raw.trim().removePrefix("﻿")
+            if (line.isEmpty()) continue
+            when {
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    val attrs = attr.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+                    val comma = findTitleComma(line)
+                    name = if (comma >= 0) line.substring(comma + 1).trim() else attrs["tvg-name"]
+                    if (name.isNullOrBlank()) name = attrs["tvg-name"]
+                    logo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() }
+                    group = attrs["group-title"]?.takeIf { it.isNotBlank() }
+                }
+                line.startsWith("#EXTGRP:", ignoreCase = true) -> {
+                    extGroup = line.substringAfter(":").trim()
+                }
+                line.startsWith("#") -> Unit
+                else -> {
+                    if (name != null) {
+                        out.add(
+                            Channel(
+                                name = name!!.ifBlank { "Sans nom" },
+                                url = line,
+                                logo = logo,
+                                group = group ?: extGroup ?: "Autres"
+                            )
+                        )
+                    }
+                    name = null; logo = null; group = null; extGroup = null
+                }
+            }
+        }
+        return out
+    }
+
+    // La virgule qui sépare les attributs du titre est la première hors guillemets.
+    private fun findTitleComma(line: String): Int {
+        var inQuotes = false
+        for (i in line.indices) {
+            val ch = line[i]
+            if (ch == '"') inQuotes = !inQuotes
+            else if (ch == ',' && !inQuotes) return i
+        }
+        return -1
+    }
+}
+
+object Xtream {
+    fun normalizeServer(input: String): String {
+        var s = input.trim().trimEnd('/')
+        if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) s = "http://$s"
+        return s
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    fun load(serverIn: String, user: String, pass: String): List<Channel> {
+        val server = normalizeServer(serverIn)
+        val base = "$server/player_api.php?username=${enc(user)}&password=${enc(pass)}"
+
+        val info = Http.getText(base).trim()
+        if (info.startsWith("{")) {
+            val ui = JSONObject(info).optJSONObject("user_info")
+            if (ui != null && ui.optInt("auth", 1) == 0) throw IOException("Identifiants refusés par le serveur")
+            if (ui != null && ui.optString("status").equals("Expired", true)) throw IOException("Abonnement expiré")
+        }
+
+        val categories = HashMap<String, String>()
+        val catOrder = ArrayList<String>()
+        runCatching {
+            val arr = JSONArray(Http.getText("$base&action=get_live_categories"))
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("category_id")
+                categories[id] = o.optString("category_name", "Autres")
+                catOrder.add(id)
+            }
+        }
+
+        val streams = JSONArray(Http.getText("$base&action=get_live_streams"))
+        val out = ArrayList<Channel>(streams.length())
+        for (i in 0 until streams.length()) {
+            val o = streams.getJSONObject(i)
+            val id = o.optString("stream_id")
+            if (id.isBlank()) continue
+            val catId = o.optString("category_id")
+            out.add(
+                Channel(
+                    name = o.optString("name", "Sans nom"),
+                    url = "$server/live/${enc(user)}/${enc(pass)}/$id.ts",
+                    logo = o.optString("stream_icon").takeIf { it.isNotBlank() && it != "null" },
+                    group = categories[catId] ?: "Autres"
+                )
+            )
+        }
+        // Garder l'ordre des catégories défini par le fournisseur.
+        if (catOrder.isNotEmpty()) {
+            val rank = catOrder.mapIndexed { i, id -> (categories[id] ?: "") to i }.toMap()
+            out.sortWith(compareBy { rank[it.group] ?: Int.MAX_VALUE })
+        }
+        return out
+    }
+}
