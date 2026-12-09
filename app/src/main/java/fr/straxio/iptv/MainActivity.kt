@@ -510,7 +510,7 @@ class MainActivity : Activity() {
     }
 
     private fun listTitleForPlayback(): String = when (section) {
-        Section.TV -> currentCategory
+        Section.TV, Section.MOVIES, Section.SERIES -> currentCategory
         Section.FAV -> "Favoris"
         Section.RECENT -> "Récents"
         Section.SEARCH -> "Recherche"
