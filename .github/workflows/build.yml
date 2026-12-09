@@ -1,8 +1,8 @@
-name: Build APK
+name: Build APK (IPTV)
 
 on:
   push:
-    branches: [main]
+    branches: [iptv]
   workflow_dispatch:
 
 permissions:
@@ -37,7 +37,8 @@ jobs:
       - name: Publier la version
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
+          tag_name: iptv-v1.0.${{ github.run_number }}
           name: IPTV Player 1.0.${{ github.run_number }}
           files: formuler-iptv.apk
-          make_latest: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}
