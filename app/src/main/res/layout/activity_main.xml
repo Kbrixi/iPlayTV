@@ -24,6 +24,8 @@
             android:paddingBottom="20dp">
 
             <include android:id="@+id/navTv" layout="@layout/rail_item" />
+            <include android:id="@+id/navMovies" layout="@layout/rail_item" />
+            <include android:id="@+id/navSeries" layout="@layout/rail_item" />
             <include android:id="@+id/navFav" layout="@layout/rail_item" />
             <include android:id="@+id/navRecent" layout="@layout/rail_item" />
             <include android:id="@+id/navSearch" layout="@layout/rail_item" />
@@ -144,6 +146,12 @@
                         android:id="@+id/channelList"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/posterGrid"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/emptyText"

@@ -1,0 +1,228 @@
+package fr.straxio.iptv
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+
+data class Movie(
+    val name: String,
+    val url: String,
+    val poster: String?,
+    val category: String,
+    val rating: String?,
+    val year: String?
+)
+
+data class Series(
+    val id: String,
+    val name: String,
+    val poster: String?,
+    val category: String,
+    val plot: String?,
+    val rating: String?,
+    /** Déjà connus pour une liste M3U ; chargés à la demande pour Xtream. */
+    val episodes: List<Episode>? = null
+)
+
+data class Episode(
+    val season: Int,
+    val number: Int,
+    val title: String,
+    val url: String,
+    val image: String?,
+    val plot: String?,
+    val duration: String?
+)
+
+/** Films et séries, chargés à la demande. */
+object Vod {
+    var movies: List<Movie> = emptyList()
+    var movieCategories: List<String> = emptyList()
+    var moviesLoaded = false
+
+    var series: List<Series> = emptyList()
+    var seriesCategories: List<String> = emptyList()
+    var seriesLoaded = false
+
+    private val episodeCache = HashMap<String, List<Episode>>()
+
+    fun invalidate() {
+        movies = emptyList(); movieCategories = emptyList(); moviesLoaded = false
+        series = emptyList(); seriesCategories = emptyList(); seriesLoaded = false
+        episodeCache.clear()
+    }
+
+    fun isVodUrl(url: String) = url.contains("/movie/") || url.contains("/series/")
+
+    fun hasM3uContent() = movies.isNotEmpty() || series.isNotEmpty()
+
+    // ---------- Liste M3U ----------
+
+    private val episodeName = Regex("""^(.*?)[\s._-]*S(\d{1,2})[\s._-]*E(\d{1,3})\b.*$""", RegexOption.IGNORE_CASE)
+
+    fun fromM3u(all: List<Channel>) {
+        val m = all.filter { it.url.contains("/movie/") }.map {
+            Movie(it.name, it.url, it.logo, it.group, null, null)
+        }
+        movies = m
+        movieCategories = m.map { it.category }.distinct()
+        moviesLoaded = true
+
+        val groups = LinkedHashMap<String, MutableList<Pair<Channel, Episode>>>()
+        for (c in all.filter { it.url.contains("/series/") }) {
+            val match = episodeName.find(c.name)
+            val showName = match?.groupValues?.get(1)?.trim()?.ifBlank { null } ?: c.name
+            val ep = Episode(
+                season = match?.groupValues?.get(2)?.toIntOrNull() ?: 1,
+                number = match?.groupValues?.get(3)?.toIntOrNull() ?: 0,
+                title = c.name,
+                url = c.url,
+                image = c.logo,
+                plot = null,
+                duration = null
+            )
+            groups.getOrPut(c.group + "|" + showName) { ArrayList() }.add(c to ep)
+        }
+        series = groups.map { (key, list) ->
+            val first = list.first().first
+            Series(
+                id = key,
+                name = key.substringAfter("|"),
+                poster = first.logo,
+                category = first.group,
+                plot = null,
+                rating = null,
+                episodes = list.map { it.second }.sortedWith(compareBy({ it.season }, { it.number }))
+            )
+        }
+        seriesCategories = series.map { it.category }.distinct()
+        seriesLoaded = true
+    }
+
+    // ---------- Xtream ----------
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun base(prefs: Prefs): Pair<String, String> {
+        val server = Xtream.normalizeServer(prefs.server)
+        return server to "$server/player_api.php?username=${enc(prefs.user)}&password=${enc(prefs.pass)}"
+    }
+
+    private fun categories(url: String): Pair<Map<String, String>, List<String>> {
+        val map = HashMap<String, String>()
+        val order = ArrayList<String>()
+        runCatching {
+            val arr = JSONArray(Http.getText(url))
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("category_id")
+                val name = o.optString("category_name", "Autres")
+                map[id] = name
+                order.add(name)
+            }
+        }
+        return map to order
+    }
+
+    private fun JSONObject.str(key: String): String? =
+        optString(key).takeIf { it.isNotBlank() && it != "null" }
+
+    /** À appeler hors du thread principal. */
+    fun loadMovies(prefs: Prefs) {
+        if (moviesLoaded) return
+        if (prefs.type != Prefs.TYPE_XTREAM) { moviesLoaded = true; return }
+        val (server, b) = base(prefs)
+        val (cats, order) = categories("$b&action=get_vod_categories")
+        val arr = JSONArray(Http.getText("$b&action=get_vod_streams"))
+        val out = ArrayList<Movie>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val id = o.optString("stream_id")
+            if (id.isBlank()) continue
+            val ext = o.str("container_extension") ?: "mp4"
+            out.add(
+                Movie(
+                    name = o.optString("name", "Sans titre"),
+                    url = "$server/movie/${enc(prefs.user)}/${enc(prefs.pass)}/$id.$ext",
+                    poster = o.str("stream_icon"),
+                    category = cats[o.optString("category_id")] ?: "Autres",
+                    rating = o.str("rating")?.takeIf { it != "0" },
+                    year = o.str("year") ?: o.str("releaseDate")?.take(4)
+                )
+            )
+        }
+        movies = out
+        movieCategories = (order + out.map { it.category }).distinct().filter { c -> out.any { it.category == c } }
+        moviesLoaded = true
+    }
+
+    /** À appeler hors du thread principal. */
+    fun loadSeries(prefs: Prefs) {
+        if (seriesLoaded) return
+        if (prefs.type != Prefs.TYPE_XTREAM) { seriesLoaded = true; return }
+        val (_, b) = base(prefs)
+        val (cats, order) = categories("$b&action=get_series_categories")
+        val arr = JSONArray(Http.getText("$b&action=get_series"))
+        val out = ArrayList<Series>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val id = o.optString("series_id")
+            if (id.isBlank()) continue
+            out.add(
+                Series(
+                    id = id,
+                    name = o.optString("name", "Sans titre"),
+                    poster = o.str("cover"),
+                    category = cats[o.optString("category_id")] ?: "Autres",
+                    plot = o.str("plot"),
+                    rating = o.str("rating")?.takeIf { it != "0" }
+                )
+            )
+        }
+        series = out
+        seriesCategories = (order + out.map { it.category }).distinct().filter { c -> out.any { it.category == c } }
+        seriesLoaded = true
+    }
+
+    /** À appeler hors du thread principal. */
+    fun episodes(prefs: Prefs, s: Series): List<Episode> {
+        s.episodes?.let { return it }
+        episodeCache[s.id]?.let { return it }
+        val (server, b) = base(prefs)
+        val json = JSONObject(Http.getText("$b&action=get_series_info&series_id=${enc(s.id)}"))
+        val out = ArrayList<Episode>()
+        fun addEpisode(o: JSONObject, seasonHint: Int) {
+            val id = o.optString("id")
+            if (id.isBlank()) return
+            val ext = o.str("container_extension") ?: "mp4"
+            val info = o.optJSONObject("info")
+            out.add(
+                Episode(
+                    season = o.optInt("season", seasonHint),
+                    number = o.optInt("episode_num", out.size + 1),
+                    title = o.str("title") ?: "Épisode ${o.optInt("episode_num")}",
+                    url = "$server/series/${enc(prefs.user)}/${enc(prefs.pass)}/$id.$ext",
+                    image = info?.str("movie_image"),
+                    plot = info?.str("plot"),
+                    duration = info?.str("duration")
+                )
+            )
+        }
+        when (val eps = json.opt("episodes")) {
+            is JSONObject -> eps.keys().forEach { key ->
+                val list = eps.optJSONArray(key) ?: return@forEach
+                for (i in 0 until list.length()) list.optJSONObject(i)?.let { addEpisode(it, key.toIntOrNull() ?: 1) }
+            }
+            is JSONArray -> for (i in 0 until eps.length()) {
+                val inner = eps.optJSONArray(i)
+                if (inner != null) for (j in 0 until inner.length()) inner.optJSONObject(j)?.let { addEpisode(it, i + 1) }
+                else eps.optJSONObject(i)?.let { addEpisode(it, 1) }
+            }
+        }
+        if (out.isEmpty()) throw IOException("Aucun épisode disponible pour cette série")
+        val sorted = out.sortedWith(compareBy({ it.season }, { it.number }))
+        episodeCache[s.id] = sorted
+        return sorted
+    }
+}

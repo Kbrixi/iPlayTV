@@ -33,5 +33,16 @@
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustPan" />
 
+        <activity
+            android:name=".SeriesActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".VodPlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/PlayerTheme" />
     </application>
 </manifest>

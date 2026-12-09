@@ -1,0 +1,181 @@
+package fr.straxio.iptv
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import coil.load
+import java.util.concurrent.Executors
+
+/** Fiche d'une série : saisons à gauche, épisodes à droite. */
+class SeriesActivity : Activity() {
+
+    private lateinit var prefs: Prefs
+    private val main = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private lateinit var series: Series
+    private var episodes: List<Episode> = emptyList()
+    private var seasons: List<Int> = emptyList()
+    private var currentSeason = 1
+
+    private lateinit var seasonList: RecyclerView
+    private lateinit var episodeList: RecyclerView
+    private lateinit var header: TextView
+    private val seasonAdapter = SeasonAdapter()
+    private val episodeAdapter = EpisodeAdapter()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_series)
+        prefs = Prefs(this)
+        val id = intent.getStringExtra(EXTRA_ID)
+        val s = Vod.series.firstOrNull { it.id == id }
+        if (s == null) { finish(); return }
+        series = s
+
+        findViewById<TextView>(R.id.seriesName).text = s.name
+        findViewById<TextView>(R.id.seriesMeta).text =
+            listOfNotNull(s.category, s.rating?.let { "★ $it" }).joinToString("  ·  ")
+        findViewById<TextView>(R.id.seriesPlot).text = s.plot ?: ""
+        s.poster?.let { findViewById<ImageView>(R.id.seriesPoster).load(it) }
+
+        seasonList = findViewById(R.id.seasonList)
+        episodeList = findViewById(R.id.episodeList)
+        header = findViewById(R.id.episodeHeader)
+        seasonList.layoutManager = LinearLayoutManager(this)
+        seasonList.adapter = seasonAdapter
+        episodeList.layoutManager = LinearLayoutManager(this)
+        episodeList.adapter = episodeAdapter
+
+        executor.execute {
+            val result = runCatching { Vod.episodes(prefs, s) }
+            main.post {
+                if (isFinishing) return@post
+                result.onSuccess { onEpisodes(it) }.onFailure {
+                    findViewById<View>(R.id.seriesSpinner).visibility = View.GONE
+                    findViewById<TextView>(R.id.seriesLoadingText).text =
+                        "Impossible de charger les épisodes.\n" + (it.message ?: "")
+                }
+            }
+        }
+    }
+
+    private fun onEpisodes(list: List<Episode>) {
+        findViewById<View>(R.id.seriesLoading).visibility = View.GONE
+        episodes = list
+        seasons = list.map { it.season }.distinct().sorted()
+        seasonAdapter.notifyDataSetChanged()
+        selectSeason(seasons.firstOrNull() ?: 1)
+        seasonList.post { seasonList.getChildAt(0)?.requestFocus() }
+    }
+
+    private fun selectSeason(season: Int) {
+        currentSeason = season
+        val eps = episodes.filter { it.season == season }
+        header.text = "Saison $season  ·  ${eps.size} épisode" + if (eps.size > 1) "s" else ""
+        episodeAdapter.items = eps
+        episodeAdapter.notifyDataSetChanged()
+        episodeList.scrollToPosition(0)
+        for (i in 0 until seasonList.childCount) {
+            val v = seasonList.getChildAt(i) as? TextView ?: continue
+            v.isSelected = v.tag == season
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        executor.shutdownNow()
+    }
+
+    inner class SeasonAdapter : RecyclerView.Adapter<SeasonAdapter.VH>() {
+        inner class VH(val text: TextView) : RecyclerView.ViewHolder(text)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false) as TextView)
+
+        override fun getItemCount() = seasons.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val s = seasons[position]
+            val n = episodes.count { it.season == s }
+            holder.text.text = "Saison $s  ($n)"
+            holder.text.tag = s
+            holder.text.isSelected = s == currentSeason
+            holder.text.setOnFocusChangeListener { _, has ->
+                if (has) seasons.getOrNull(holder.bindingAdapterPosition)?.let { if (it != currentSeason) selectSeason(it) }
+            }
+            holder.text.setOnClickListener { episodeList.post { episodeList.getChildAt(0)?.requestFocus() } }
+        }
+    }
+
+    inner class EpisodeAdapter : RecyclerView.Adapter<EpisodeAdapter.VH>() {
+        var items: List<Episode> = emptyList()
+
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val image: ImageView = v.findViewById(R.id.episodeImage)
+            val title: TextView = v.findViewById(R.id.episodeTitle)
+            val meta: TextView = v.findViewById(R.id.episodeMeta)
+            val plot: TextView = v.findViewById(R.id.episodePlot)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_episode, parent, false))
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val e = items[position]
+            holder.title.text = "${e.number}. ${e.title}"
+            val resume = prefs.resumePosition(e.url)
+            holder.meta.text = listOfNotNull(
+                e.duration,
+                if (resume > 0) "Reprendre à ${formatTime(resume)}" else null
+            ).joinToString("  ·  ")
+            holder.plot.text = e.plot ?: ""
+            holder.plot.visibility = if (e.plot.isNullOrBlank()) View.GONE else View.VISIBLE
+            if (e.image != null) holder.image.load(e.image) else holder.image.load(series.poster)
+            holder.itemView.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
+                VodPlayerActivity.start(
+                    this@SeriesActivity,
+                    items.map { it.url },
+                    items.map { "${series.name} · S${it.season} É${it.number}" },
+                    pos,
+                    "Saison $currentSeason"
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_ID = "seriesId"
+
+        fun start(ctx: Context, s: Series) {
+            ctx.startActivity(Intent(ctx, SeriesActivity::class.java).putExtra(EXTRA_ID, s.id))
+        }
+
+        fun formatTime(ms: Long): String {
+            val t = ms / 1000
+            val h = t / 3600
+            val m = (t % 3600) / 60
+            val s = t % 60
+            return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+        }
+    }
+}

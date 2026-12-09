@@ -29,6 +29,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
@@ -39,7 +40,7 @@ import java.util.concurrent.Executors
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
 
-    enum class Section { TV, FAV, RECENT, SEARCH }
+    enum class Section { TV, MOVIES, SERIES, FAV, RECENT, SEARCH }
 
     private lateinit var prefs: Prefs
     private val main = Handler(Looper.getMainLooper())
@@ -49,6 +50,10 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var browse: LinearLayout
     private lateinit var navTv: View
+    private lateinit var navMovies: View
+    private lateinit var navSeries: View
+    private lateinit var posterGrid: RecyclerView
+    private lateinit var previewPanel: View
     private lateinit var navFav: View
     private lateinit var navRecent: View
     private lateinit var navSearch: View
@@ -85,6 +90,10 @@ class MainActivity : Activity() {
     private val categoryAdapter = CategoryAdapter()
     private val channelAdapter = ChannelAdapter(compact = false)
     private val miniAdapter = ChannelAdapter(compact = true)
+    private val posterAdapter = PosterAdapter()
+    private var movieCategory = ALL_MOVIES
+    private var seriesCategory = ALL_SERIES
+    private var vodLoading = false
 
     // État
     private var section = Section.TV
@@ -112,6 +121,8 @@ class MainActivity : Activity() {
         bindViews()
 
         setupNav(navTv, R.drawable.ic_tv, "TV")
+        setupNav(navMovies, R.drawable.ic_movie, "Films")
+        setupNav(navSeries, R.drawable.ic_series, "Séries")
         setupNav(navFav, R.drawable.ic_star, "Favoris")
         setupNav(navRecent, R.drawable.ic_history, "Récents")
         setupNav(navSearch, R.drawable.ic_search, "Recherche")
@@ -123,6 +134,9 @@ class MainActivity : Activity() {
         channelList.layoutManager = LinearLayoutManager(this)
         channelList.adapter = channelAdapter
         channelList.itemAnimator = null
+        posterGrid.layoutManager = GridLayoutManager(this, 5)
+        posterGrid.adapter = posterAdapter
+        posterGrid.itemAnimator = null
         miniList.layoutManager = LinearLayoutManager(this)
         miniList.adapter = miniAdapter
         miniList.itemAnimator = null
@@ -131,7 +145,7 @@ class MainActivity : Activity() {
         // quand on s'y déplace, la rubrique change.
         root.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             if (new == null || fullscreen) return@addOnGlobalFocusChangeListener
-            val navs = listOf(navTv, navFav, navRecent, navSearch)
+            val navs = listOf(navTv, navMovies, navSeries, navFav, navRecent, navSearch)
             if (new in navs) {
                 val fromRail = old != null && (old in navs || old == navSettings)
                 if (!fromRail && new != navFor(section)) {
@@ -169,6 +183,10 @@ class MainActivity : Activity() {
         root = findViewById(R.id.root)
         browse = findViewById(R.id.browse)
         navTv = findViewById(R.id.navTv)
+        navMovies = findViewById(R.id.navMovies)
+        navSeries = findViewById(R.id.navSeries)
+        posterGrid = findViewById(R.id.posterGrid)
+        previewPanel = findViewById(R.id.previewPanel)
         navFav = findViewById(R.id.navFav)
         navRecent = findViewById(R.id.navRecent)
         navSearch = findViewById(R.id.navSearch)
@@ -209,18 +227,23 @@ class MainActivity : Activity() {
         v.setOnClickListener {
             // OK sur une rubrique : entrer dans la liste.
             if (section == Section.SEARCH) searchInput.requestFocus()
+            else if (section == Section.MOVIES || section == Section.SERIES) focusCategories()
             else focusList()
         }
     }
 
     private fun navFor(s: Section) = when (s) {
         Section.TV -> navTv
+        Section.MOVIES -> navMovies
+        Section.SERIES -> navSeries
         Section.FAV -> navFav
         Section.RECENT -> navRecent
         Section.SEARCH -> navSearch
     }
 
     private fun sectionFor(v: View) = when (v) {
+        navMovies -> Section.MOVIES
+        navSeries -> Section.SERIES
         navFav -> Section.FAV
         navRecent -> Section.RECENT
         navSearch -> Section.SEARCH
@@ -232,7 +255,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         createPlayer()
-        if (playing != null) startMedia()
+        if (playing != null && isLiveSection()) startMedia()
     }
 
     override fun onResume() {
@@ -247,6 +270,7 @@ class MainActivity : Activity() {
             stopPlayback()
             loadChannels()
         }
+        if (section == Section.MOVIES) posterAdapter.notifyItemRangeChanged(0, posterAdapter.itemCount)
     }
 
     override fun onStop() {
@@ -293,12 +317,7 @@ class MainActivity : Activity() {
     }
 
     private fun onDataReady() {
-        val cats = ArrayList<String>()
-        cats.add(ALL)
-        cats.addAll(ChannelRepo.groups)
-        categoryAdapter.items = cats
-        categoryAdapter.notifyDataSetChanged()
-
+        val cats = listOf(ALL) + ChannelRepo.groups
         currentCategory = prefs.lastCategory.takeIf { cats.contains(it) } ?: ALL
         section = Section.TV
         showSection(Section.TV, force = true)
@@ -317,15 +336,38 @@ class MainActivity : Activity() {
 
     // ---------------- Rubriques et listes ----------------
 
+    private fun isLiveSection() = section != Section.MOVIES && section != Section.SERIES
+
     private fun showSection(s: Section, force: Boolean = false) {
         if (s == section && !force) return
+        val wasLive = isLiveSection()
         section = s
-        for (v in listOf(navTv, navFav, navRecent, navSearch)) v.isSelected = v == navFor(s)
-        categoryPanel.visibility = if (s == Section.TV) View.VISIBLE else View.GONE
+        for (v in listOf(navTv, navMovies, navSeries, navFav, navRecent, navSearch)) v.isSelected = v == navFor(s)
+        val vod = !isLiveSection()
+        categoryPanel.visibility = if (s == Section.TV || vod) View.VISIBLE else View.GONE
         searchBox.visibility = if (s == Section.SEARCH) View.VISIBLE else View.GONE
+        channelList.visibility = if (vod) View.GONE else View.VISIBLE
+        posterGrid.visibility = if (vod) View.VISIBLE else View.GONE
+        previewPanel.visibility = if (vod) View.GONE else View.VISIBLE
+
+        // Pas de son de la TV pendant qu'on parcourt les films et séries.
+        if (vod) {
+            player?.pause()
+            playerFrame.visibility = View.INVISIBLE
+        } else if (!wasLive || force) {
+            if (playing != null) {
+                playerFrame.visibility = View.VISIBLE
+                val p = player
+                if (p != null && p.mediaItemCount == 0) startMedia() else p?.play()
+            }
+        }
 
         when (s) {
-            Section.TV -> setList(currentCategory, channelsForCategory(currentCategory), "")
+            Section.TV -> {
+                setCategories(listOf(ALL) + ChannelRepo.groups, currentCategory)
+                setList(currentCategory, channelsForCategory(currentCategory), "")
+            }
+            Section.MOVIES, Section.SERIES -> showVod(s)
             Section.FAV -> {
                 val favs = prefs.favorites()
                 setList("Favoris", ChannelRepo.channels.filter { favs.contains(it.key) },
@@ -342,6 +384,83 @@ class MainActivity : Activity() {
                     "Aucun résultat pour « ${searchInput.text} ».", results = true)
             }
         }
+    }
+
+    private fun setCategories(cats: List<String>, selected: String) {
+        categoryAdapter.items = cats
+        categoryAdapter.notifyDataSetChanged()
+        categoryList.scrollToPosition(cats.indexOf(selected).coerceAtLeast(0))
+    }
+
+    private fun focusCategories() {
+        val idx = categoryAdapter.items.indexOf(currentCategoryFor(section)).coerceAtLeast(0)
+        categoryList.scrollToPosition(idx)
+        categoryList.post {
+            (categoryList.findViewHolderForAdapterPosition(idx)?.itemView ?: categoryList.getChildAt(0))?.requestFocus()
+        }
+    }
+
+    private fun currentCategoryFor(s: Section) = when (s) {
+        Section.MOVIES -> movieCategory
+        Section.SERIES -> seriesCategory
+        else -> currentCategory
+    }
+
+    // ---------------- Films et séries ----------------
+
+    private fun showVod(s: Section) {
+        val movies = s == Section.MOVIES
+        val loaded = if (movies) Vod.moviesLoaded else Vod.seriesLoaded
+        if (!loaded) {
+            setCategories(emptyList(), "")
+            listTitle.text = if (movies) "Films" else "Séries"
+            listCount.text = ""
+            posterAdapter.items = emptyList()
+            posterAdapter.notifyDataSetChanged()
+            emptyText.text = if (movies) "Chargement des films…" else "Chargement des séries…"
+            emptyText.visibility = View.VISIBLE
+            if (vodLoading) return
+            vodLoading = true
+            executor.execute {
+                val err = runCatching { if (movies) Vod.loadMovies(prefs) else Vod.loadSeries(prefs) }.exceptionOrNull()
+                main.post {
+                    vodLoading = false
+                    if (isFinishing) return@post
+                    if (err != null) {
+                        emptyText.text = "Impossible de charger le catalogue.\n" + (err.message ?: "")
+                    } else if (section == s) {
+                        showVod(s)
+                    }
+                }
+            }
+            return
+        }
+        val all = if (movies) ALL_MOVIES else ALL_SERIES
+        val cats = listOf(all) + (if (movies) Vod.movieCategories else Vod.seriesCategories)
+        var cat = currentCategoryFor(s)
+        if (!cats.contains(cat)) cat = all
+        if (movies) movieCategory = cat else seriesCategory = cat
+        setCategories(cats, cat)
+        showVodCategory(s, cat)
+    }
+
+    private fun showVodCategory(s: Section, cat: String) {
+        val movies = s == Section.MOVIES
+        val items: List<Any> = if (movies) {
+            if (cat == ALL_MOVIES) Vod.movies else Vod.movies.filter { it.category == cat }
+        } else {
+            if (cat == ALL_SERIES) Vod.series else Vod.series.filter { it.category == cat }
+        }
+        listTitle.text = cat
+        listCount.text = "${items.size} " + when {
+            movies -> if (items.size > 1) "films" else "film"
+            else -> if (items.size > 1) "séries" else "série"
+        }
+        posterAdapter.items = items
+        posterAdapter.notifyDataSetChanged()
+        posterGrid.scrollToPosition(0)
+        emptyText.text = if (movies) "Aucun film dans ta liste." else "Aucune série dans ta liste."
+        emptyText.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun setList(title: String, list: List<Channel>, empty: String,
@@ -362,10 +481,21 @@ class MainActivity : Activity() {
         if (cat == ALL) ChannelRepo.channels else ChannelRepo.channels.filter { it.group == cat }
 
     private fun selectCategory(cat: String) {
+        if (section == Section.MOVIES || section == Section.SERIES) {
+            if (cat == currentCategoryFor(section)) return
+            if (section == Section.MOVIES) movieCategory = cat else seriesCategory = cat
+            showVodCategory(section, cat)
+            markSelectedCategory(cat)
+            return
+        }
         if (cat == currentCategory && section == Section.TV && channelAdapter.items.isNotEmpty()) return
         currentCategory = cat
         prefs.lastCategory = cat
         if (section == Section.TV) setList(cat, channelsForCategory(cat), "")
+        markSelectedCategory(cat)
+    }
+
+    private fun markSelectedCategory(cat: String) {
         for (i in 0 until categoryList.childCount) {
             val child = categoryList.getChildAt(i) as? TextView ?: continue
             child.isSelected = child.text == cat
@@ -647,11 +777,15 @@ class MainActivity : Activity() {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val cat = items[position]
             holder.text.text = cat
-            holder.text.isSelected = cat == currentCategory
+            holder.text.isSelected = cat == currentCategoryFor(section)
             holder.text.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) items.getOrNull(holder.bindingAdapterPosition)?.let { selectCategory(it) }
             }
-            holder.text.setOnClickListener { focusList() }
+            holder.text.setOnClickListener {
+                if (section == Section.MOVIES || section == Section.SERIES)
+                    posterGrid.post { posterGrid.getChildAt(0)?.requestFocus() }
+                else focusList()
+            }
         }
     }
 
@@ -712,8 +846,56 @@ class MainActivity : Activity() {
         }
     }
 
+    inner class PosterAdapter : RecyclerView.Adapter<PosterAdapter.VH>() {
+        var items: List<Any> = emptyList()
+
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val image: ImageView = v.findViewById(R.id.posterImage)
+            val placeholder: TextView = v.findViewById(R.id.posterPlaceholder)
+            val badge: TextView = v.findViewById(R.id.posterBadge)
+            val title: TextView = v.findViewById(R.id.posterTitle)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_poster, parent, false))
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val item = items[position]
+            val name: String
+            val poster: String?
+            val badge: String?
+            when (item) {
+                is Movie -> {
+                    name = item.name; poster = item.poster
+                    badge = when {
+                        prefs.resumePosition(item.url) > 0 -> "▶ REPRENDRE"
+                        item.rating != null -> "★ ${item.rating}"
+                        else -> item.year
+                    }
+                }
+                is Series -> { name = item.name; poster = item.poster; badge = item.rating?.let { "★ $it" } }
+                else -> return
+            }
+            holder.title.text = name
+            holder.badge.text = badge ?: ""
+            holder.badge.visibility = if (badge.isNullOrBlank()) View.GONE else View.VISIBLE
+            holder.placeholder.text = if (poster == null) name else ""
+            loadLogo(holder.image, poster)
+            holder.itemView.setOnClickListener {
+                when (val it2 = items.getOrNull(holder.bindingAdapterPosition)) {
+                    is Movie -> VodPlayerActivity.start(this@MainActivity, listOf(it2.url), listOf(it2.name), 0, it2.category)
+                    is Series -> SeriesActivity.start(this@MainActivity, it2)
+                }
+            }
+        }
+    }
+
     companion object {
         const val ALL = "Toutes les chaînes"
+        const val ALL_MOVIES = "Tous les films"
+        const val ALL_SERIES = "Toutes les séries"
         private const val PAYLOAD = "indicators"
     }
 }

@@ -60,6 +60,16 @@ class Prefs(context: Context) {
         get() = sp.getString("lastChannel", "") ?: ""
         set(v) = sp.edit().putString("lastChannel", v).apply()
 
+    /** Position de reprise d'un film ou d'un épisode (0 si rien à reprendre). */
+    fun resumePosition(url: String): Long = sp.getLong("pos:" + url.hashCode(), 0L)
+
+    fun saveResumePosition(url: String, position: Long, duration: Long) {
+        val keep = position > 30_000 && (duration <= 0 || position < duration - 120_000)
+        val e = sp.edit()
+        if (keep) e.putLong("pos:" + url.hashCode(), position) else e.remove("pos:" + url.hashCode())
+        e.apply()
+    }
+
     fun recents(): List<String> =
         (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
 
@@ -98,16 +108,22 @@ object ChannelRepo {
         channels = emptyList()
         groups = emptyList()
         byKey = emptyMap()
+        Vod.invalidate()
     }
 
     /** À appeler hors du thread principal. */
     fun load(prefs: Prefs) {
         val list = when (prefs.type) {
             Prefs.TYPE_XTREAM -> Xtream.load(prefs.server, prefs.user, prefs.pass)
-            Prefs.TYPE_M3U -> M3u.load(prefs.m3uUrl)
+            Prefs.TYPE_M3U -> {
+                // Une liste M3U mélange souvent chaînes, films et séries.
+                val all = M3u.load(prefs.m3uUrl)
+                Vod.fromM3u(all)
+                all.filter { !Vod.isVodUrl(it.url) }
+            }
             else -> throw IOException("Aucune source configurée")
         }
-        if (list.isEmpty()) throw IOException("La liste ne contient aucune chaîne")
+        if (list.isEmpty() && !Vod.hasM3uContent()) throw IOException("La liste ne contient aucune chaîne")
         channels = list
         groups = list.map { it.group }.distinct()
         byKey = list.associateBy { it.key }
