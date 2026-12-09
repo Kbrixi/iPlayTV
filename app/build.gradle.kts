@@ -13,6 +13,9 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Les box Android TV (dont la Formuler) exécutent les applis 32 bits :
+        // un seul jeu de bibliothèques garde l'APK léger.
+        ndk { abiFilters += listOf("armeabi-v7a") }
     }
 
     // Clé de signature fixe : les mises à jour s'installent par-dessus
