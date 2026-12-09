@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ScrollView
+        android:id="@+id/homeScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="40dp">
+
+            <!-- En-tête : logo, heure, boutons -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:src="@mipmap/ic_launcher" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/homeClock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/homeDate"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_dim"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/pillSearch"
+                    style="@style/Pill"
+                    android:drawableStart="@drawable/ic_search_small"
+                    android:text="RECHERCHE" />
+
+                <TextView
+                    android:id="@+id/pillSettings"
+                    style="@style/Pill"
+                    android:layout_marginStart="10dp"
+                    android:drawableStart="@drawable/ic_settings_small"
+                    android:text="PARAMÈTRES" />
+            </LinearLayout>
+
+            <!-- Rangée principale : direct + accès rapides -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="236dp"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/liveCard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/card_bg"
+                    android:focusable="true"
+                    android:padding="6dp">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="#000000">
+
+                        <androidx.media3.ui.PlayerView
+                            android:id="@+id/livePlayer"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:focusable="false"
+                            app:resize_mode="zoom"
+                            app:show_buffering="when_playing"
+                            app:use_controller="false" />
+
+                        <TextView
+                            android:id="@+id/liveEmpty"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:padding="20dp"
+                            android:text="Aucune chaîne regardée pour l'instant.\nOK pour ouvrir la TV en direct."
+                            android:textColor="@color/text_dim"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_margin="10dp"
+                            android:background="@drawable/live_badge_bg"
+                            android:drawableStart="@drawable/dot_red"
+                            android:drawablePadding="6dp"
+                            android:letterSpacing="0.06"
+                            android:paddingStart="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="4dp"
+                            android:text="EN DIRECT"
+                            android:textColor="@color/accent"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="bottom"
+                            android:background="@drawable/bottom_fade"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="12dp"
+                            android:paddingTop="24dp"
+                            android:paddingEnd="12dp"
+                            android:paddingBottom="10dp">
+
+                            <ImageView
+                                android:id="@+id/liveLogo"
+                                android:layout_width="48dp"
+                                android:layout_height="28dp"
+                                android:scaleType="fitCenter" />
+
+                            <TextView
+                                android:id="@+id/liveName"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:singleLine="true"
+                                android:textColor="@color/text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </FrameLayout>
+                </FrameLayout>
+
+                <include
+                    android:id="@+id/tileTv"
+                    layout="@layout/home_tile"
+                    android:layout_width="160dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="10dp" />
+
+                <include
+                    android:id="@+id/tileMovies"
+                    layout="@layout/home_tile"
+                    android:layout_width="160dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="10dp" />
+
+                <include
+                    android:id="@+id/tileSeries"
+                    layout="@layout/home_tile"
+                    android:layout_width="160dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="10dp" />
+            </LinearLayout>
+
+            <!-- Rangées -->
+            <TextView android:id="@+id/rowResumeTitle" style="@style/RowChip" android:text="Reprendre la lecture" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowResume" style="@style/HomeRow" />
+
+            <TextView android:id="@+id/rowFavTitle" style="@style/RowChip" android:text="Tes chaînes favorites" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowFav" style="@style/HomeRow" />
+
+            <TextView android:id="@+id/rowRecentTitle" style="@style/RowChip" android:text="Récemment regardées" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowRecent" style="@style/HomeRow" />
+
+            <TextView android:id="@+id/rowMoviesTitle" style="@style/RowChip" android:text="Nouveaux films" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowMovies" style="@style/HomeRow" />
+
+            <TextView android:id="@+id/rowSeriesTitle" style="@style/RowChip" android:text="Nouvelles séries" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowSeries" style="@style/HomeRow" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Chargement -->
+    <LinearLayout
+        android:id="@+id/homeLoading"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/app_bg"
+        android:clickable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/homeSpinner"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:indeterminateTint="@color/accent" />
+
+        <TextView
+            android:id="@+id/homeLoadingText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:text="Chargement des chaînes…"
+            android:textColor="@color/text"
+            android:textSize="18sp" />
+
+        <LinearLayout
+            android:id="@+id/homeLoadingButtons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/homeRetry"
+                style="@style/Pill"
+                android:text="RÉESSAYER" />
+
+            <TextView
+                android:id="@+id/homeSetup"
+                style="@style/Pill"
+                android:layout_marginStart="12dp"
+                android:text="PARAMÈTRES" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

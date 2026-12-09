@@ -101,6 +101,8 @@ class MainActivity : Activity() {
     private var loadingNow = false
     private var setupOpenedAutomatically = false
     private var fullscreen = false
+    private var initialized = false
+    private var backToHomeFromFullscreen = false
 
     private var player: ExoPlayer? = null
     private var playing: Channel? = null
@@ -267,8 +269,11 @@ class MainActivity : Activity() {
             return
         }
         if (!ChannelRepo.loaded) {
+            initialized = false
             stopPlayback()
             loadChannels()
+        } else if (!initialized) {
+            onDataReady()
         }
         if (section == Section.MOVIES) posterAdapter.notifyItemRangeChanged(0, posterAdapter.itemCount)
     }
@@ -317,21 +322,42 @@ class MainActivity : Activity() {
     }
 
     private fun onDataReady() {
+        initialized = true
         val cats = listOf(ALL) + ChannelRepo.groups
         currentCategory = prefs.lastCategory.takeIf { cats.contains(it) } ?: ALL
-        section = Section.TV
-        showSection(Section.TV, force = true)
 
-        // Reprendre la dernière chaîne regardée en aperçu.
-        val last = ChannelRepo.byKey[prefs.lastChannel]
-        if (last != null) {
-            val list = ChannelRepo.channels.filter { it.group == last.group }
-            startPlayback(list, list.indexOf(last).coerceAtLeast(0), last.group)
+        // Rubrique demandée par l'accueil.
+        val target = when (intent.getStringExtra(EXTRA_SECTION)) {
+            "movies" -> Section.MOVIES
+            "series" -> Section.SERIES
+            "search" -> Section.SEARCH
+            "fav" -> Section.FAV
+            else -> Section.TV
+        }
+        section = target
+        showSection(target, force = true)
+
+        // Chaîne à lancer : celle choisie sur l'accueil, sinon la dernière regardée.
+        val requested = intent.getStringExtra(EXTRA_PLAY)?.let { ChannelRepo.byKey[it] }
+        val ch = requested ?: ChannelRepo.byKey[prefs.lastChannel]
+        if (ch != null && target == Section.TV) {
+            val list = ChannelRepo.channels.filter { it.group == ch.group }
+            startPlayback(list, list.indexOf(ch).coerceAtLeast(0), ch.group)
         }
 
-        val pos = cats.indexOf(currentCategory)
-        categoryList.scrollToPosition(pos)
-        categoryList.post { categoryList.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
+        when {
+            requested != null && intent.getBooleanExtra(EXTRA_FULLSCREEN, false) -> {
+                backToHomeFromFullscreen = true
+                enterFullscreen()
+            }
+            target == Section.SEARCH -> searchInput.requestFocus()
+            target == Section.TV -> {
+                val pos = cats.indexOf(currentCategory)
+                categoryList.scrollToPosition(pos)
+                categoryList.post { categoryList.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
+            }
+            else -> navFor(target).requestFocus()
+        }
     }
 
     // ---------------- Rubriques et listes ----------------
@@ -741,6 +767,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             miniPanel.visibility == View.VISIBLE -> hideMiniList()
+            fullscreen && backToHomeFromFullscreen -> finish()
             fullscreen -> exitFullscreen()
             loading.visibility == View.VISIBLE -> super.onBackPressed()
             currentFocus?.let { isInRail(it) } != true -> navFor(section).requestFocus()
@@ -885,7 +912,7 @@ class MainActivity : Activity() {
             loadLogo(holder.image, poster)
             holder.itemView.setOnClickListener {
                 when (val it2 = items.getOrNull(holder.bindingAdapterPosition)) {
-                    is Movie -> VodPlayerActivity.start(this@MainActivity, listOf(it2.url), listOf(it2.name), 0, it2.category)
+                    is Movie -> VodPlayerActivity.start(this@MainActivity, listOf(it2.url), listOf(it2.name), 0, it2.category, it2.poster)
                     is Series -> SeriesActivity.start(this@MainActivity, it2)
                 }
             }
@@ -893,6 +920,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_SECTION = "section"
+        const val EXTRA_PLAY = "play"
+        const val EXTRA_FULLSCREEN = "fullscreen"
         const val ALL = "Toutes les chaînes"
         const val ALL_MOVIES = "Tous les films"
         const val ALL_SERIES = "Toutes les séries"

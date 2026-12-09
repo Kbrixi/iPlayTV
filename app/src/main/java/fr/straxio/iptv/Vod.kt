@@ -11,7 +11,8 @@ data class Movie(
     val poster: String?,
     val category: String,
     val rating: String?,
-    val year: String?
+    val year: String?,
+    val added: Long = 0
 )
 
 data class Series(
@@ -22,7 +23,8 @@ data class Series(
     val plot: String?,
     val rating: String?,
     /** Déjà connus pour une liste M3U ; chargés à la demande pour Xtream. */
-    val episodes: List<Episode>? = null
+    val episodes: List<Episode>? = null,
+    val added: Long = 0
 )
 
 data class Episode(
@@ -128,62 +130,79 @@ object Vod {
     private fun JSONObject.str(key: String): String? =
         optString(key).takeIf { it.isNotBlank() && it != "null" }
 
+    private fun Map<String, String>.str(key: String): String? =
+        this[key]?.takeIf { it.isNotBlank() && it != "null" }
+
     /** À appeler hors du thread principal. */
+    @Synchronized
     fun loadMovies(prefs: Prefs) {
         if (moviesLoaded) return
         if (prefs.type != Prefs.TYPE_XTREAM) { moviesLoaded = true; return }
         val (server, b) = base(prefs)
         val (cats, order) = categories("$b&action=get_vod_categories")
-        val arr = JSONArray(Http.getText("$b&action=get_vod_streams"))
-        val out = ArrayList<Movie>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val id = o.optString("stream_id")
-            if (id.isBlank()) continue
-            val ext = o.str("container_extension") ?: "mp4"
-            out.add(
-                Movie(
-                    name = o.optString("name", "Sans titre"),
-                    url = "$server/movie/${enc(prefs.user)}/${enc(prefs.pass)}/$id.$ext",
-                    poster = o.str("stream_icon"),
-                    category = cats[o.optString("category_id")] ?: "Autres",
-                    rating = o.str("rating")?.takeIf { it != "0" },
-                    year = o.str("year") ?: o.str("releaseDate")?.take(4)
+        val out = ArrayList<Movie>()
+        val u = enc(prefs.user)
+        val pw = enc(prefs.pass)
+        Http.streamArray("$b&action=get_vod_streams") { o ->
+            val id = o["stream_id"].orEmpty()
+            if (id.isNotBlank()) {
+                val ext = o.str("container_extension") ?: "mp4"
+                out.add(
+                    Movie(
+                        name = o["name"] ?: "Sans titre",
+                        url = "$server/movie/$u/$pw/$id.$ext",
+                        poster = o.str("stream_icon"),
+                        category = cats[o["category_id"].orEmpty()] ?: "Autres",
+                        rating = o.str("rating")?.takeIf { it != "0" && it != "0.0" },
+                        year = o.str("year") ?: o.str("releaseDate")?.take(4),
+                        added = o["added"]?.toLongOrNull() ?: 0
+                    )
                 )
-            )
+            }
         }
+        out.trimToSize()
         movies = out
-        movieCategories = (order + out.map { it.category }).distinct().filter { c -> out.any { it.category == c } }
+        val used = out.mapTo(HashSet()) { it.category }
+        movieCategories = (order + used).distinct().filter { it in used }
         moviesLoaded = true
     }
 
     /** À appeler hors du thread principal. */
+    @Synchronized
     fun loadSeries(prefs: Prefs) {
         if (seriesLoaded) return
         if (prefs.type != Prefs.TYPE_XTREAM) { seriesLoaded = true; return }
         val (_, b) = base(prefs)
         val (cats, order) = categories("$b&action=get_series_categories")
-        val arr = JSONArray(Http.getText("$b&action=get_series"))
-        val out = ArrayList<Series>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val id = o.optString("series_id")
-            if (id.isBlank()) continue
-            out.add(
-                Series(
-                    id = id,
-                    name = o.optString("name", "Sans titre"),
-                    poster = o.str("cover"),
-                    category = cats[o.optString("category_id")] ?: "Autres",
-                    plot = o.str("plot"),
-                    rating = o.str("rating")?.takeIf { it != "0" }
+        val out = ArrayList<Series>()
+        Http.streamArray("$b&action=get_series") { o ->
+            val id = o["series_id"].orEmpty()
+            if (id.isNotBlank()) {
+                out.add(
+                    Series(
+                        id = id,
+                        name = o["name"] ?: "Sans titre",
+                        poster = o.str("cover"),
+                        category = cats[o["category_id"].orEmpty()] ?: "Autres",
+                        plot = o.str("plot")?.take(400),
+                        rating = o.str("rating")?.takeIf { it != "0" && it != "0.0" },
+                        added = o["last_modified"]?.toLongOrNull() ?: 0
+                    )
                 )
-            )
+            }
         }
+        out.trimToSize()
         series = out
-        seriesCategories = (order + out.map { it.category }).distinct().filter { c -> out.any { it.category == c } }
+        val used = out.mapTo(HashSet()) { it.category }
+        seriesCategories = (order + used).distinct().filter { it in used }
         seriesLoaded = true
     }
+
+    fun newestMovies(n: Int): List<Movie> =
+        if (movies.any { it.added > 0 }) movies.sortedByDescending { it.added }.take(n) else movies.takeLast(n).reversed()
+
+    fun newestSeries(n: Int): List<Series> =
+        if (series.any { it.added > 0 }) series.sortedByDescending { it.added }.take(n) else series.takeLast(n).reversed()
 
     /** À appeler hors du thread principal. */
     fun episodes(prefs: Prefs, s: Series): List<Episode> {

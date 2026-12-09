@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="160dp"
+    android:layout_height="match_parent"
+    android:background="@drawable/card_bg"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:padding="9dp">
+
+    <!-- Mosaïque de 6 visuels (logos ou affiches) -->
+    <LinearLayout
+        android:id="@+id/tileMosaic"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <ImageView android:id="@+id/m0" style="@style/MosaicCell" />
+            <ImageView android:id="@+id/m1" style="@style/MosaicCell" />
+            <ImageView android:id="@+id/m2" style="@style/MosaicCell" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <ImageView android:id="@+id/m3" style="@style/MosaicCell" />
+            <ImageView android:id="@+id/m4" style="@style/MosaicCell" />
+            <ImageView android:id="@+id/m5" style="@style/MosaicCell" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/tileIcon"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/icon_box_bg"
+        android:padding="6dp"
+        android:tint="@color/accent" />
+
+    <TextView
+        android:id="@+id/tileTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="@color/text"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tileSubtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:singleLine="true"
+        android:textColor="@color/text_dim"
+        android:textSize="11sp" />
+</LinearLayout>

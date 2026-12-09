@@ -1,6 +1,8 @@
 package fr.straxio.iptv
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -21,6 +23,15 @@ data class Channel(
     /** Identifiant stable (indépendant des identifiants du compte). */
     val key: String get() = "$group|$name"
 }
+
+data class ResumeEntry(
+    val url: String,
+    val title: String,
+    val poster: String?,
+    val subtitle: String,
+    val position: Long,
+    val duration: Long
+)
 
 /** Réglages et favoris, stockés sur la box. */
 class Prefs(context: Context) {
@@ -63,12 +74,33 @@ class Prefs(context: Context) {
     /** Position de reprise d'un film ou d'un épisode (0 si rien à reprendre). */
     fun resumePosition(url: String): Long = sp.getLong("pos:" + url.hashCode(), 0L)
 
-    fun saveResumePosition(url: String, position: Long, duration: Long) {
+    fun saveResumePosition(
+        url: String, position: Long, duration: Long,
+        title: String? = null, poster: String? = null, subtitle: String? = null
+    ) {
         val keep = position > 30_000 && (duration <= 0 || position < duration - 120_000)
         val e = sp.edit()
         if (keep) e.putLong("pos:" + url.hashCode(), position) else e.remove("pos:" + url.hashCode())
+        // Liste « Reprendre la lecture » de l'accueil.
+        val list = resumeList().filter { it.url != url }.toMutableList()
+        if (keep && title != null) list.add(0, ResumeEntry(url, title, poster, subtitle ?: "", position, duration))
+        val arr = JSONArray()
+        list.take(20).forEach {
+            arr.put(JSONObject().put("url", it.url).put("title", it.title).put("poster", it.poster ?: "")
+                .put("subtitle", it.subtitle).put("pos", it.position).put("dur", it.duration))
+        }
+        e.putString("resumeList", arr.toString())
         e.apply()
     }
+
+    fun resumeList(): List<ResumeEntry> = runCatching {
+        val arr = JSONArray(sp.getString("resumeList", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            ResumeEntry(o.getString("url"), o.optString("title"), o.optString("poster").ifBlank { null },
+                o.optString("subtitle"), o.optLong("pos"), o.optLong("dur"))
+        }
+    }.getOrDefault(emptyList())
 
     fun recents(): List<String> =
         (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
@@ -153,6 +185,56 @@ object Http {
             }
         }
         throw IOException("Trop de redirections")
+    }
+
+    /**
+     * Lit un tableau JSON objet par objet, sans charger toute la réponse en mémoire
+     * (les catalogues de films dépassent souvent 50 Mo).
+     * Chaque objet est aplati : seules les valeurs simples sont gardées, en texte.
+     */
+    fun streamArray(url: String, onItem: (Map<String, String>) -> Unit) {
+        val conn = open(url)
+        try {
+            JsonReader(InputStreamReader(conn.inputStream.buffered(64 * 1024), Charsets.UTF_8)).use { r ->
+                r.isLenient = true
+                when (r.peek()) {
+                    JsonToken.BEGIN_ARRAY -> {
+                        r.beginArray()
+                        while (r.hasNext()) {
+                            if (r.peek() == JsonToken.BEGIN_OBJECT) onItem(readFlat(r)) else r.skipValue()
+                        }
+                        r.endArray()
+                    }
+                    // Certains serveurs renvoient un objet indexé { "0": {...}, "1": {...} }.
+                    JsonToken.BEGIN_OBJECT -> {
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            r.nextName()
+                            if (r.peek() == JsonToken.BEGIN_OBJECT) onItem(readFlat(r)) else r.skipValue()
+                        }
+                        r.endObject()
+                    }
+                    else -> r.skipValue()
+                }
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun readFlat(r: JsonReader): Map<String, String> {
+        val m = HashMap<String, String>(16)
+        r.beginObject()
+        while (r.hasNext()) {
+            val name = r.nextName()
+            when (r.peek()) {
+                JsonToken.STRING, JsonToken.NUMBER -> m[name] = r.nextString()
+                JsonToken.BOOLEAN -> m[name] = r.nextBoolean().toString()
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return m
     }
 
     fun getText(url: String): String {
@@ -263,21 +345,19 @@ object Xtream {
             }
         }
 
-        val streams = JSONArray(Http.getText("$base&action=get_live_streams"))
-        val out = ArrayList<Channel>(streams.length())
-        for (i in 0 until streams.length()) {
-            val o = streams.getJSONObject(i)
-            val id = o.optString("stream_id")
-            if (id.isBlank()) continue
-            val catId = o.optString("category_id")
-            out.add(
-                Channel(
-                    name = o.optString("name", "Sans nom"),
-                    url = "$server/live/${enc(user)}/${enc(pass)}/$id.ts",
-                    logo = o.optString("stream_icon").takeIf { it.isNotBlank() && it != "null" },
-                    group = categories[catId] ?: "Autres"
+        val out = ArrayList<Channel>()
+        Http.streamArray("$base&action=get_live_streams") { o ->
+            val id = o["stream_id"].orEmpty()
+            if (id.isNotBlank()) {
+                out.add(
+                    Channel(
+                        name = o["name"] ?: "Sans nom",
+                        url = "$server/live/${enc(user)}/${enc(pass)}/$id.ts",
+                        logo = o["stream_icon"]?.takeIf { it.isNotBlank() && it != "null" },
+                        group = categories[o["category_id"].orEmpty()] ?: "Autres"
+                    )
                 )
-            )
+            }
         }
         // Garder l'ordre des catégories défini par le fournisseur.
         if (catOrder.isNotEmpty()) {

@@ -157,7 +157,8 @@ class SeriesActivity : Activity() {
                     items.map { it.url },
                     items.map { "${series.name} · S${it.season} É${it.number}" },
                     pos,
-                    "Saison $currentSeason"
+                    "Saison $currentSeason",
+                    series.poster
                 )
             }
         }

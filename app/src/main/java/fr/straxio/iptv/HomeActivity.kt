@@ -1,0 +1,373 @@
+package fr.straxio.iptv
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
+import coil.load
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** Écran d'accueil, dans l'esprit de Wavvy : direct, accès rapides et rangées. */
+@OptIn(UnstableApi::class)
+class HomeActivity : Activity() {
+
+    private lateinit var prefs: Prefs
+    private val main = Handler(Looper.getMainLooper())
+    private val executor = Executors.newFixedThreadPool(2)
+
+    private lateinit var clock: TextView
+    private lateinit var date: TextView
+    private lateinit var liveCard: View
+    private lateinit var livePlayer: PlayerView
+    private lateinit var liveEmpty: View
+    private lateinit var liveLogo: ImageView
+    private lateinit var liveName: TextView
+    private lateinit var tileTv: View
+    private lateinit var tileMovies: View
+    private lateinit var tileSeries: View
+    private lateinit var loading: View
+    private lateinit var loadingText: TextView
+
+    private var player: ExoPlayer? = null
+    private var liveChannel: Channel? = null
+    private var loadingNow = false
+    private var setupOpened = false
+    private var firstFocusDone = false
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val now = Date()
+            clock.text = SimpleDateFormat("HH:mm", Locale.FRENCH).format(now)
+            date.text = SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRENCH).format(now)
+            main.postDelayed(this, 20_000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_home)
+        prefs = Prefs(this)
+
+        clock = findViewById(R.id.homeClock)
+        date = findViewById(R.id.homeDate)
+        liveCard = findViewById(R.id.liveCard)
+        livePlayer = findViewById(R.id.livePlayer)
+        liveEmpty = findViewById(R.id.liveEmpty)
+        liveLogo = findViewById(R.id.liveLogo)
+        liveName = findViewById(R.id.liveName)
+        tileTv = findViewById(R.id.tileTv)
+        tileMovies = findViewById(R.id.tileMovies)
+        tileSeries = findViewById(R.id.tileSeries)
+        loading = findViewById(R.id.homeLoading)
+        loadingText = findViewById(R.id.homeLoadingText)
+
+        setupTile(tileTv, R.drawable.ic_tv, "TV EN DIRECT")
+        setupTile(tileMovies, R.drawable.ic_movie, "FILMS")
+        setupTile(tileSeries, R.drawable.ic_series, "SÉRIES")
+
+        liveCard.setOnClickListener {
+            val c = liveChannel
+            if (c != null) openBrowse("tv", playKey = c.key, fullscreen = true) else openBrowse("tv")
+        }
+        tileTv.setOnClickListener { openBrowse("tv") }
+        tileMovies.setOnClickListener { openBrowse("movies") }
+        tileSeries.setOnClickListener { openBrowse("series") }
+        findViewById<View>(R.id.pillSearch).setOnClickListener { openBrowse("search") }
+        findViewById<View>(R.id.pillSettings).setOnClickListener { openSetup() }
+        findViewById<View>(R.id.homeRetry).setOnClickListener { loadChannels() }
+        findViewById<View>(R.id.homeSetup).setOnClickListener { openSetup() }
+
+        for (id in listOf(R.id.rowResume, R.id.rowFav, R.id.rowRecent, R.id.rowMovies, R.id.rowSeries)) {
+            findViewById<RecyclerView>(id).apply {
+                layoutManager = LinearLayoutManager(this@HomeActivity, LinearLayoutManager.HORIZONTAL, false)
+                itemAnimator = null
+            }
+        }
+    }
+
+    private fun setupTile(v: View, icon: Int, title: String) {
+        v.findViewById<ImageView>(R.id.tileIcon).setImageResource(icon)
+        v.findViewById<TextView>(R.id.tileTitle).text = title
+    }
+
+    private fun openBrowse(section: String, playKey: String? = null, fullscreen: Boolean = false) {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_SECTION, section)
+                .putExtra(MainActivity.EXTRA_PLAY, playKey)
+                .putExtra(MainActivity.EXTRA_FULLSCREEN, fullscreen)
+        )
+    }
+
+    private fun openSetup() = startActivity(Intent(this, SetupActivity::class.java))
+
+    // ---------------- Cycle de vie ----------------
+
+    override fun onStart() {
+        super.onStart()
+        main.post(tick)
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
+            .build().also {
+                it.volume = 0f // aperçu muet, comme le mini-lecteur de Wavvy
+                livePlayer.player = it
+            }
+        startLivePreview()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!prefs.isConfigured) {
+            if (setupOpened) { finish(); return }
+            setupOpened = true
+            openSetup()
+            return
+        }
+        if (!ChannelRepo.loaded) loadChannels() else refresh()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        main.removeCallbacks(tick)
+        player?.release()
+        player = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        main.removeCallbacksAndMessages(null)
+        executor.shutdownNow()
+    }
+
+    // ---------------- Données ----------------
+
+    private fun loadChannels() {
+        if (loadingNow) return
+        loadingNow = true
+        loading.visibility = View.VISIBLE
+        findViewById<View>(R.id.homeSpinner).visibility = View.VISIBLE
+        findViewById<View>(R.id.homeLoadingButtons).visibility = View.GONE
+        loadingText.text = "Chargement des chaînes…"
+        executor.execute {
+            val err = runCatching { ChannelRepo.load(prefs) }.exceptionOrNull()
+            main.post {
+                loadingNow = false
+                if (isFinishing) return@post
+                if (err == null) {
+                    loading.visibility = View.GONE
+                    refresh()
+                } else {
+                    findViewById<View>(R.id.homeSpinner).visibility = View.GONE
+                    loadingText.text = "Impossible de charger la liste.\n" + (err.message ?: err.javaClass.simpleName)
+                    findViewById<View>(R.id.homeLoadingButtons).visibility = View.VISIBLE
+                    findViewById<View>(R.id.homeRetry).requestFocus()
+                }
+            }
+        }
+    }
+
+    private fun loadVodInBackground() {
+        if (!Vod.moviesLoaded) executor.execute {
+            runCatching { Vod.loadMovies(prefs) }
+            main.post { if (!isFinishing) refreshVod() }
+        }
+        if (!Vod.seriesLoaded) executor.execute {
+            runCatching { Vod.loadSeries(prefs) }
+            main.post { if (!isFinishing) refreshVod() }
+        }
+    }
+
+    private fun refresh() {
+        // Tuile TV : logos des favoris d'abord, puis des premières chaînes.
+        val favs = prefs.favorites()
+        val withLogos = ChannelRepo.channels.filter { it.logo != null }
+        val tvLogos = (withLogos.filter { favs.contains(it.key) } + withLogos).distinct().take(6).map { it.logo }
+        fillMosaic(tileTv, tvLogos, logos = true)
+        tileTv.findViewById<TextView>(R.id.tileSubtitle).text =
+            "${ChannelRepo.channels.size} chaînes · ${ChannelRepo.groups.size} catégories"
+
+        // Direct : dernière chaîne regardée.
+        val last = ChannelRepo.byKey[prefs.lastChannel] ?: prefs.favorites().firstNotNullOfOrNull { ChannelRepo.byKey[it] }
+        if (last?.key != liveChannel?.key) {
+            liveChannel = last
+            startLivePreview()
+        }
+
+        // Rangées chaînes.
+        val favList = ChannelRepo.channels.filter { favs.contains(it.key) }
+        setRow(R.id.rowFavTitle, R.id.rowFav, ChannelRowAdapter(favList))
+        val recents = prefs.recents().mapNotNull { ChannelRepo.byKey[it] }.take(20)
+        setRow(R.id.rowRecentTitle, R.id.rowRecent, ChannelRowAdapter(recents))
+
+        refreshVod()
+        loadVodInBackground()
+
+        if (!firstFocusDone) {
+            firstFocusDone = true
+            liveCard.requestFocus()
+        }
+    }
+
+    private fun refreshVod() {
+        val resume = prefs.resumeList()
+        setRow(R.id.rowResumeTitle, R.id.rowResume, PosterRowAdapter(resume))
+
+        if (Vod.moviesLoaded) {
+            val newest = Vod.newestMovies(20)
+            setRow(R.id.rowMoviesTitle, R.id.rowMovies, PosterRowAdapter(newest))
+            fillMosaic(tileMovies, newest.mapNotNull { it.poster }.take(6), logos = false)
+            tileMovies.findViewById<TextView>(R.id.tileSubtitle).text =
+                if (Vod.movies.isEmpty()) "Aucun film" else "${Vod.movies.size} films"
+        } else {
+            tileMovies.findViewById<TextView>(R.id.tileSubtitle).text = "Chargement…"
+        }
+        if (Vod.seriesLoaded) {
+            val newest = Vod.newestSeries(20)
+            setRow(R.id.rowSeriesTitle, R.id.rowSeries, PosterRowAdapter(newest))
+            fillMosaic(tileSeries, newest.mapNotNull { it.poster }.take(6), logos = false)
+            tileSeries.findViewById<TextView>(R.id.tileSubtitle).text =
+                if (Vod.series.isEmpty()) "Aucune série" else "${Vod.series.size} séries"
+        } else {
+            tileSeries.findViewById<TextView>(R.id.tileSubtitle).text = "Chargement…"
+        }
+    }
+
+    private fun setRow(titleId: Int, rowId: Int, adapter: RecyclerView.Adapter<*>) {
+        val row = findViewById<RecyclerView>(rowId)
+        val visible = adapter.itemCount > 0
+        findViewById<View>(titleId).visibility = if (visible) View.VISIBLE else View.GONE
+        row.visibility = if (visible) View.VISIBLE else View.GONE
+        // Ne pas remplacer une rangée qui a le focus (on perdrait la position).
+        if (row.hasFocus() && row.adapter?.itemCount == adapter.itemCount) {
+            row.adapter?.notifyItemRangeChanged(0, adapter.itemCount)
+            return
+        }
+        row.adapter = adapter
+    }
+
+    private fun fillMosaic(tile: View, urls: List<String?>, logos: Boolean) {
+        val ids = listOf(R.id.m0, R.id.m1, R.id.m2, R.id.m3, R.id.m4, R.id.m5)
+        ids.forEachIndexed { i, id ->
+            val iv = tile.findViewById<ImageView>(id)
+            iv.scaleType = if (logos) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+            iv.setPadding(if (logos) 6 else 0, if (logos) 6 else 0, if (logos) 6 else 0, if (logos) 6 else 0)
+            val u = urls.getOrNull(i)
+            if (u != null) iv.load(u) else { iv.dispose(); iv.setImageDrawable(null) }
+        }
+    }
+
+    private fun startLivePreview() {
+        val p = player ?: return
+        val c = liveChannel
+        if (c == null) {
+            liveEmpty.visibility = View.VISIBLE
+            liveName.text = ""
+            liveLogo.setImageDrawable(null)
+            return
+        }
+        liveEmpty.visibility = View.GONE
+        liveName.text = c.name
+        if (c.logo != null) liveLogo.load(c.logo) else liveLogo.setImageDrawable(null)
+        val b = MediaItem.Builder().setUri(c.url)
+        if (c.url.contains(".m3u8", true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        p.setMediaItem(b.build())
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    // ---------------- Rangées ----------------
+
+    inner class ChannelRowAdapter(private val items: List<Channel>) : RecyclerView.Adapter<ChannelRowAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val logo: ImageView = v.findViewById(R.id.hcLogo)
+            val initials: TextView = v.findViewById(R.id.hcInitials)
+            val name: TextView = v.findViewById(R.id.hcName)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_home_channel, parent, false))
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val c = items[position]
+            h.name.text = c.name
+            if (c.logo != null) {
+                h.initials.text = ""
+                h.logo.load(c.logo)
+            } else {
+                h.logo.dispose(); h.logo.setImageDrawable(null)
+                h.initials.text = c.name.take(4).uppercase()
+            }
+            h.itemView.setOnClickListener { openBrowse("tv", playKey = c.key, fullscreen = true) }
+        }
+    }
+
+    inner class PosterRowAdapter(private val items: List<Any>) : RecyclerView.Adapter<PosterRowAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val image: ImageView = v.findViewById(R.id.posterImage)
+            val placeholder: TextView = v.findViewById(R.id.posterPlaceholder)
+            val badge: TextView = v.findViewById(R.id.posterBadge)
+            val title: TextView = v.findViewById(R.id.posterTitle)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_poster, parent, false)
+            v.layoutParams = RecyclerView.LayoutParams((118 * resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            return VH(v)
+        }
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val name: String
+            val poster: String?
+            val badge: String?
+            when (val it = items[position]) {
+                is Movie -> { name = it.name; poster = it.poster; badge = it.rating?.let { r -> "★ $r" } ?: it.year }
+                is Series -> { name = it.name; poster = it.poster; badge = it.rating?.let { r -> "★ $r" } }
+                is ResumeEntry -> {
+                    name = it.title; poster = it.poster
+                    val left = (it.duration - it.position) / 60_000
+                    badge = if (it.duration > 0 && left > 0) "Encore $left min" else "▶ Reprendre"
+                }
+                else -> return
+            }
+            h.title.text = name
+            h.badge.text = badge ?: ""
+            h.badge.visibility = if (badge.isNullOrBlank()) View.GONE else View.VISIBLE
+            h.placeholder.text = if (poster == null) name else ""
+            if (poster != null) h.image.load(poster) else { h.image.dispose(); h.image.setImageDrawable(null) }
+            h.itemView.setOnClickListener {
+                when (val it = items[h.bindingAdapterPosition]) {
+                    is Movie -> VodPlayerActivity.start(this@HomeActivity, listOf(it.url), listOf(it.name), 0, it.category, it.poster)
+                    is Series -> SeriesActivity.start(this@HomeActivity, it)
+                    is ResumeEntry -> VodPlayerActivity.start(this@HomeActivity, listOf(it.url), listOf(it.title), 0, it.subtitle, it.poster)
+                }
+            }
+        }
+    }
+}

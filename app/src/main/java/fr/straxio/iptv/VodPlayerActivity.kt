@@ -32,6 +32,7 @@ class VodPlayerActivity : Activity() {
     private lateinit var urls: Array<String>
     private lateinit var titles: Array<String>
     private var subtitleText = ""
+    private var poster: String? = null
     private var index = 0
     private var resumeMs = -1L
 
@@ -53,6 +54,7 @@ class VodPlayerActivity : Activity() {
         urls = intent.getStringArrayExtra(EXTRA_URLS) ?: emptyArray()
         titles = intent.getStringArrayExtra(EXTRA_TITLES) ?: emptyArray()
         subtitleText = intent.getStringExtra(EXTRA_SUBTITLE) ?: ""
+        poster = intent.getStringExtra(EXTRA_POSTER)
         index = savedInstanceState?.getInt(EXTRA_INDEX) ?: intent.getIntExtra(EXTRA_INDEX, 0)
         resumeMs = savedInstanceState?.getLong(KEY_POS, -1L) ?: -1L
         if (urls.isEmpty()) finish()
@@ -115,7 +117,9 @@ class VodPlayerActivity : Activity() {
     private fun savePosition() {
         val p = player ?: return
         val i = p.currentMediaItemIndex
-        if (i in urls.indices) prefs.saveResumePosition(urls[i], p.currentPosition, p.duration)
+        if (i in urls.indices) prefs.saveResumePosition(
+            urls[i], p.currentPosition, p.duration, titles.getOrNull(i), poster, subtitleText
+        )
         index = i
         resumeMs = p.currentPosition
     }
@@ -138,15 +142,17 @@ class VodPlayerActivity : Activity() {
         const val EXTRA_TITLES = "titles"
         const val EXTRA_SUBTITLE = "subtitle"
         const val EXTRA_INDEX = "index"
+        const val EXTRA_POSTER = "poster"
         private const val KEY_POS = "pos"
 
-        fun start(ctx: Context, urls: List<String>, titles: List<String>, index: Int, subtitle: String) {
+        fun start(ctx: Context, urls: List<String>, titles: List<String>, index: Int, subtitle: String, poster: String? = null) {
             ctx.startActivity(
                 Intent(ctx, VodPlayerActivity::class.java)
                     .putExtra(EXTRA_URLS, urls.toTypedArray())
                     .putExtra(EXTRA_TITLES, titles.toTypedArray())
                     .putExtra(EXTRA_INDEX, index)
                     .putExtra(EXTRA_SUBTITLE, subtitle)
+                    .putExtra(EXTRA_POSTER, poster)
             )
         }
     }

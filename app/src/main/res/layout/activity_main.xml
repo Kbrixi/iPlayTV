@@ -17,7 +17,7 @@
             android:id="@+id/rail"
             android:layout_width="72dp"
             android:layout_height="match_parent"
-            android:background="#0A0C0F"
+            android:background="#66040A22"
             android:gravity="center_horizontal"
             android:orientation="vertical"
             android:paddingTop="20dp"
