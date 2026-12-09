@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/vodRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/black">
@@ -12,19 +13,20 @@
         android:focusable="true"
         app:show_buffering="when_playing"
         app:show_shuffle_button="false"
-        app:show_subtitle_button="true"
+        app:show_subtitle_button="false"
         app:use_controller="true" />
 
+    <!-- Titre + barre d'options, visibles avec les commandes -->
     <LinearLayout
-        android:id="@+id/vodTitleBar"
+        android:id="@+id/vodTopBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#99000000"
+        android:background="@drawable/top_fade"
         android:orientation="vertical"
         android:paddingStart="32dp"
         android:paddingTop="20dp"
         android:paddingEnd="32dp"
-        android:paddingBottom="16dp">
+        android:paddingBottom="24dp">
 
         <TextView
             android:id="@+id/vodTitle"
@@ -38,9 +40,53 @@
             android:id="@+id/vodSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#BBBBBB"
+            android:textColor="#C9D6F5"
             android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/vodChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/optAudio" style="@style/PlayerChip" android:text="Audio" />
+            <TextView android:id="@+id/optSubs" style="@style/PlayerChip" android:text="Sous-titres" />
+            <TextView android:id="@+id/optFormat" style="@style/PlayerChip" android:text="Format" />
+            <TextView android:id="@+id/optSpeed" style="@style/PlayerChip" android:text="Vitesse" />
+            <TextView android:id="@+id/optSleep" style="@style/PlayerChip" android:text="Veille" />
+            <TextView android:id="@+id/optPrev" style="@style/PlayerChip" android:text="◀ Épisode précédent" />
+            <TextView android:id="@+id/optNext" style="@style/PlayerChip" android:text="Épisode suivant ▶" />
+            <TextView android:id="@+id/optSeries" style="@style/PlayerChip" android:text="Fiche de la série" />
+        </LinearLayout>
     </LinearLayout>
+
+    <!-- Bouton « Épisode suivant » pendant le générique -->
+    <TextView
+        android:id="@+id/skipToNext"
+        style="@style/Pill"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="40dp"
+        android:layout_marginBottom="110dp"
+        android:background="@drawable/pill_bg"
+        android:text="ÉPISODE SUIVANT ▶"
+        android:visibility="gone" />
+
+    <!-- Indication d'avance / retour rapide -->
+    <TextView
+        android:id="@+id/seekHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/live_badge_bg"
+        android:paddingStart="20dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="10dp"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/vodError"
@@ -53,4 +99,141 @@
         android:textColor="#FF8A8A"
         android:textSize="18sp"
         android:visibility="gone" />
+
+    <!-- Panneau d'options (à droite) -->
+    <LinearLayout
+        android:id="@+id/optPanel"
+        android:layout_width="320dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="#F2060E30"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/optPanelTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="4dp"
+            android:paddingBottom="12dp"
+            android:textColor="@color/text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/optPanelList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </LinearLayout>
+
+    <!-- Écran de fin : suite et suggestions -->
+    <ScrollView
+        android:id="@+id/endScreen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/app_bg"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="40dp"
+            android:paddingTop="32dp"
+            android:paddingEnd="40dp"
+            android:paddingBottom="32dp">
+
+            <TextView
+                android:id="@+id/endTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/endSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/text_dim"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:id="@+id/endNextBlock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/endNextImage"
+                    android:layout_width="240dp"
+                    android:layout_height="135dp"
+                    android:background="#33AAC8FF"
+                    android:scaleType="centerCrop" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.08"
+                        android:text="À SUIVRE"
+                        android:textColor="@color/accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/endNextTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:maxLines="2"
+                        android:textColor="@color/text"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/endNextPlot"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="3"
+                        android:textColor="@color/text_dim"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="horizontal">
+
+                <TextView android:id="@+id/endPlayNext" style="@style/Pill" android:text="ÉPISODE SUIVANT" />
+                <TextView android:id="@+id/endReplay" style="@style/Pill" android:layout_marginStart="12dp" android:text="REVOIR" />
+                <TextView android:id="@+id/endToSeries" style="@style/Pill" android:layout_marginStart="12dp" android:text="RETOUR À LA FICHE" />
+                <TextView android:id="@+id/endClose" style="@style/Pill" android:layout_marginStart="12dp" android:text="QUITTER" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/endRecoTitle"
+                style="@style/RowChip"
+                android:layout_marginTop="26dp"
+                android:text="Dans le même genre" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/endReco"
+                style="@style/HomeRow" />
+        </LinearLayout>
+    </ScrollView>
 </FrameLayout>

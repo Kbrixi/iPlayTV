@@ -152,14 +152,9 @@ class SeriesActivity : Activity() {
             holder.itemView.setOnClickListener {
                 val pos = holder.bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
-                VodPlayerActivity.start(
-                    this@SeriesActivity,
-                    items.map { it.url },
-                    items.map { "${series.name} · S${it.season} É${it.number}" },
-                    pos,
-                    "Saison $currentSeason",
-                    series.poster
-                )
+                // Toute la série est passée au lecteur : l'épisode suivant enchaîne d'une saison à l'autre.
+                val e2 = items[pos]
+                VodPlayerActivity.startEpisodes(this@SeriesActivity, series, episodes, episodes.indexOf(e2), fromSeries = true)
             }
         }
     }

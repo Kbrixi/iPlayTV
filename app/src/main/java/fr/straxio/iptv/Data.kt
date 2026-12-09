@@ -30,7 +30,9 @@ data class ResumeEntry(
     val poster: String?,
     val subtitle: String,
     val position: Long,
-    val duration: Long
+    val duration: Long,
+    val seriesId: String? = null,
+    val category: String? = null
 )
 
 /** Réglages et favoris, stockés sur la box. */
@@ -76,18 +78,20 @@ class Prefs(context: Context) {
 
     fun saveResumePosition(
         url: String, position: Long, duration: Long,
-        title: String? = null, poster: String? = null, subtitle: String? = null
+        title: String? = null, poster: String? = null, subtitle: String? = null,
+        seriesId: String? = null, category: String? = null
     ) {
         val keep = position > 30_000 && (duration <= 0 || position < duration - 120_000)
         val e = sp.edit()
         if (keep) e.putLong("pos:" + url.hashCode(), position) else e.remove("pos:" + url.hashCode())
         // Liste « Reprendre la lecture » de l'accueil.
         val list = resumeList().filter { it.url != url }.toMutableList()
-        if (keep && title != null) list.add(0, ResumeEntry(url, title, poster, subtitle ?: "", position, duration))
+        if (keep && title != null) list.add(0, ResumeEntry(url, title, poster, subtitle ?: "", position, duration, seriesId, category))
         val arr = JSONArray()
         list.take(20).forEach {
             arr.put(JSONObject().put("url", it.url).put("title", it.title).put("poster", it.poster ?: "")
-                .put("subtitle", it.subtitle).put("pos", it.position).put("dur", it.duration))
+                .put("subtitle", it.subtitle).put("pos", it.position).put("dur", it.duration)
+                .put("seriesId", it.seriesId ?: "").put("category", it.category ?: ""))
         }
         e.putString("resumeList", arr.toString())
         e.apply()
@@ -98,7 +102,8 @@ class Prefs(context: Context) {
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             ResumeEntry(o.getString("url"), o.optString("title"), o.optString("poster").ifBlank { null },
-                o.optString("subtitle"), o.optLong("pos"), o.optLong("dur"))
+                o.optString("subtitle"), o.optLong("pos"), o.optLong("dur"),
+                o.optString("seriesId").ifBlank { null }, o.optString("category").ifBlank { null })
         }
     }.getOrDefault(emptyList())
 

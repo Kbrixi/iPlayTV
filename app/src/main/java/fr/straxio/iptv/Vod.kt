@@ -198,6 +198,17 @@ object Vod {
         seriesLoaded = true
     }
 
+    /** Films de la même catégorie (genre), versions françaises d'abord, les plus récents en tête. */
+    fun similarMovies(category: String, excludeUrl: String?, n: Int): List<Movie> =
+        movies.asSequence().filter { it.category == category && it.url != excludeUrl }
+            .sortedWith(compareBy<Movie>({ SearchActivity.langRank(it.name, it.category) }, { -it.added }))
+            .take(n).toList()
+
+    fun similarSeries(category: String, excludeId: String?, n: Int): List<Series> =
+        series.asSequence().filter { it.category == category && it.id != excludeId }
+            .sortedWith(compareBy<Series>({ SearchActivity.langRank(it.name, it.category) }, { -it.added }))
+            .take(n).toList()
+
     fun newestMovies(n: Int): List<Movie> =
         if (movies.any { it.added > 0 }) movies.sortedByDescending { it.added }.take(n) else movies.takeLast(n).reversed()
 

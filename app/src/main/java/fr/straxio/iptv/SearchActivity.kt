@@ -186,7 +186,7 @@ class SearchActivity : Activity() {
                             .putExtra(MainActivity.EXTRA_PLAY, it.key)
                             .putExtra(MainActivity.EXTRA_FULLSCREEN, true)
                     )
-                    is Movie -> VodPlayerActivity.start(this@SearchActivity, listOf(it.url), listOf(it.name), 0, it.category, it.poster)
+                    is Movie -> VodPlayerActivity.start(this@SearchActivity, it)
                     is Series -> SeriesActivity.start(this@SearchActivity, it)
                 }
             }
