@@ -55,6 +55,7 @@
             <TextView android:id="@+id/optFormat" style="@style/PlayerChip" android:text="Format" />
             <TextView android:id="@+id/optSpeed" style="@style/PlayerChip" android:text="Vitesse" />
             <TextView android:id="@+id/optSleep" style="@style/PlayerChip" android:text="Veille" />
+            <TextView android:id="@+id/optIntro" style="@style/PlayerChip" android:text="Générique" />
             <TextView android:id="@+id/optPrev" style="@style/PlayerChip" android:text="◀ Épisode précédent" />
             <TextView android:id="@+id/optNext" style="@style/PlayerChip" android:text="Épisode suivant ▶" />
             <TextView android:id="@+id/optSeries" style="@style/PlayerChip" android:text="Fiche de la série" />
@@ -70,6 +71,16 @@
         android:layout_marginBottom="110dp"
         android:background="@drawable/pill_bg"
         android:text="ÉPISODE SUIVANT ▶"
+        android:visibility="gone" />
+
+    <!-- Bouton « Passer le générique » -->
+    <TextView
+        android:id="@+id/skipIntro"
+        style="@style/Pill"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="40dp"
+        android:layout_marginBottom="110dp"
+        android:text="PASSER LE GÉNÉRIQUE ▶▶"
         android:visibility="gone" />
 
     <!-- Indication d'avance / retour rapide -->
