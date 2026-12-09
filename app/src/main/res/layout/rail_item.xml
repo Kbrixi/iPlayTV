@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="56dp"
+    android:layout_height="56dp"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/rail_item_bg"
+    android:focusable="true"
+    android:gravity="center"
+    android:orientation="vertical">
+
+    <ImageView
+        android:id="@+id/railIcon"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:duplicateParentState="true"
+        android:tint="@color/rail_fg" />
+
+    <TextView
+        android:id="@+id/railLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:duplicateParentState="true"
+        android:singleLine="true"
+        android:textColor="@color/rail_fg"
+        android:textSize="10sp" />
+</LinearLayout>

@@ -17,7 +17,10 @@ data class Channel(
     val url: String,
     val logo: String?,
     val group: String
-)
+) {
+    /** Identifiant stable (indépendant des identifiants du compte). */
+    val key: String get() = "$group|$name"
+}
 
 /** Réglages et favoris, stockés sur la box. */
 class Prefs(context: Context) {
@@ -51,19 +54,31 @@ class Prefs(context: Context) {
 
     fun favorites(): Set<String> = sp.getStringSet("favs", emptySet()) ?: emptySet()
 
-    fun isFavorite(c: Channel) = favorites().contains(favKey(c))
+    fun isFavorite(c: Channel) = favorites().contains(c.key)
+
+    var lastChannel: String
+        get() = sp.getString("lastChannel", "") ?: ""
+        set(v) = sp.edit().putString("lastChannel", v).apply()
+
+    fun recents(): List<String> =
+        (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
+
+    fun addRecent(c: Channel) {
+        val list = recents().toMutableList()
+        list.remove(c.key)
+        list.add(0, c.key)
+        sp.edit().putString("recents", list.take(30).joinToString("\n")).apply()
+        lastChannel = c.key
+    }
 
     /** Retourne true si la chaîne est maintenant en favori. */
     fun toggleFavorite(c: Channel): Boolean {
         val set = favorites().toMutableSet()
-        val key = favKey(c)
+        val key = c.key
         val added = if (set.contains(key)) { set.remove(key); false } else { set.add(key); true }
         sp.edit().putStringSet("favs", set).apply()
         return added
     }
-
-    // Clé indépendante des identifiants : nom + groupe.
-    private fun favKey(c: Channel) = c.group + "|" + c.name
 
     companion object {
         const val TYPE_XTREAM = "xtream"
@@ -75,13 +90,14 @@ class Prefs(context: Context) {
 object ChannelRepo {
     var channels: List<Channel> = emptyList()
     var groups: List<String> = emptyList()
+    var byKey: Map<String, Channel> = emptyMap()
     var loaded = false
-    var playlist: List<Channel> = emptyList()
 
     fun invalidate() {
         loaded = false
         channels = emptyList()
         groups = emptyList()
+        byKey = emptyMap()
     }
 
     /** À appeler hors du thread principal. */
@@ -94,6 +110,7 @@ object ChannelRepo {
         if (list.isEmpty()) throw IOException("La liste ne contient aucune chaîne")
         channels = list
         groups = list.map { it.group }.distinct()
+        byKey = list.associateBy { it.key }
         loaded = true
     }
 }

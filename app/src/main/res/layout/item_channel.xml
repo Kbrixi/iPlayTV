@@ -1,43 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="4dp"
+    android:layout_height="46dp"
+    android:layout_marginBottom="3dp"
     android:background="@drawable/item_bg"
     android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="10dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp">
 
     <TextView
         android:id="@+id/channelNumber"
-        android:layout_width="56dp"
+        android:layout_width="34dp"
         android:layout_height="wrap_content"
+        android:singleLine="true"
         android:textColor="@color/text_dim"
-        android:textSize="16sp" />
+        android:textSize="14sp" />
 
     <ImageView
         android:id="@+id/channelLogo"
-        android:layout_width="72dp"
-        android:layout_height="40dp"
+        android:layout_width="56dp"
+        android:layout_height="32dp"
         android:scaleType="fitCenter" />
 
     <TextView
         android:id="@+id/channelName"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:singleLine="true"
         android:textColor="@color/text"
-        android:textSize="18sp" />
+        android:textSize="16sp" />
 
-    <TextView
+    <ImageView
+        android:id="@+id/channelPlaying"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="6dp"
+        android:src="@drawable/ic_play"
+        android:tint="@color/accent" />
+
+    <ImageView
         android:id="@+id/channelFav"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="★"
-        android:textColor="@color/accent"
-        android:textSize="20sp" />
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="4dp"
+        android:src="@drawable/ic_star"
+        android:tint="@color/accent" />
 </LinearLayout>

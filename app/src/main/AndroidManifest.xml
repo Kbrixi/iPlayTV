@@ -17,6 +17,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:screenOrientation="landscape">
             <intent-filter>
@@ -32,11 +33,5 @@
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustPan" />
 
-        <activity
-            android:name=".PlayerActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:screenOrientation="landscape"
-            android:theme="@style/PlayerTheme" />
     </application>
 </manifest>

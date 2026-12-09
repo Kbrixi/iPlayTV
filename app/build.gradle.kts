@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "fr.straxio.iptv"
-        minSdk = 21
+        minSdk = 23
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")

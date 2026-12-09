@@ -3,15 +3,20 @@
 Lecteur IPTV léger, piloté à la télécommande.
 
 ## Fonctions
-- Sources : **Xtream Codes** (serveur + identifiant + mot de passe) ou **liste M3U** (URL)
-- Catégories à gauche, chaînes à droite, avec logos
-- Favoris : appui long sur OK sur une chaîne
-- Lecture plein écran (ExoPlayer / Media3) : flux TS et HLS, avec repli automatique en HLS si le flux TS échoue
-- Pendant la lecture :
-  - Haut / CH+ : chaîne suivante ; Bas / CH− : chaîne précédente
-  - OK / Info : bandeau de la chaîne
-  - Touches numériques : aller directement à une chaîne
-  - Retour : revenir à la liste
+Interface inspirée de Wave IPTV, pensée pour la télécommande :
+- **Menu latéral** : TV en direct, Favoris, Récents, Recherche, Réglages
+- **Aperçu intégré** : OK sur une chaîne la lance dans la fenêtre d'aperçu ; OK à nouveau passe en plein écran
+- **Reprise** : la dernière chaîne regardée se relance en aperçu à l'ouverture
+- Sources **Xtream Codes** ou **M3U**, catégories du fournisseur, logos
+- Favoris par appui long sur OK, historique des 30 dernières chaînes, recherche sans accents
+- Lecture ExoPlayer (TS et HLS), repli automatique en HLS si le flux TS échoue
+
+### En plein écran
+- Bas / CH+ : chaîne suivante · Haut / CH− : chaîne précédente
+- Gauche : liste des chaînes par-dessus la vidéo
+- OK / Info : bandeau de la chaîne
+- Touches numériques : aller à une chaîne
+- Retour : revenir à la navigation (la chaîne continue en aperçu)
 
 ## Compilation
 Chaque push sur `main` compile l'APK via GitHub Actions et le publie dans **Releases**
