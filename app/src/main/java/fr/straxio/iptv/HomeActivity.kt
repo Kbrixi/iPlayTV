@@ -131,7 +131,8 @@ class HomeActivity : Activity() {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-        player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this, Players.renderers(this))
+            .setTrackSelector(Players.trackSelector(this))
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
             .build().also {
                 it.volume = 0f // aperçu muet, comme le mini-lecteur de Wavvy

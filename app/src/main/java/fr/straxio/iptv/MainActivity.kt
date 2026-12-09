@@ -557,7 +557,8 @@ class MainActivity : Activity() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
-        val p = ExoPlayer.Builder(this)
+        val p = ExoPlayer.Builder(this, Players.renderers(this))
+            .setTrackSelector(Players.trackSelector(this))
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
             .build()
         p.addListener(object : Player.Listener {
