@@ -107,15 +107,18 @@ class SearchActivity : Activity() {
             try {
                 if (f == Filter.ALL || f == Filter.CHANNELS) {
                     out.addAll(ChannelRepo.channels.asSequence()
-                        .filter { normalize(it.name).contains(q) }.take(60).toList())
+                        .filter { normalize(it.name).contains(q) }.take(2000).toList()
+                        .sortedBy { langRank(it.name, it.group) }.take(60))
                 }
                 if (f == Filter.ALL || f == Filter.MOVIES) {
                     if (!Vod.moviesLoaded) Vod.loadMovies(prefs)
-                    out.addAll(Vod.movies.asSequence().filter { normalize(it.name).contains(q) }.take(120).toList())
+                    out.addAll(Vod.movies.asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
+                        .sortedBy { langRank(it.name, it.category) }.take(120))
                 }
                 if (f == Filter.ALL || f == Filter.SERIES) {
                     if (!Vod.seriesLoaded) Vod.loadSeries(prefs)
-                    out.addAll(Vod.series.asSequence().filter { normalize(it.name).contains(q) }.take(120).toList())
+                    out.addAll(Vod.series.asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
+                        .sortedBy { langRank(it.name, it.category) }.take(120))
                 }
             } catch (t: Throwable) {
                 error = t.message ?: t.javaClass.simpleName
@@ -192,6 +195,21 @@ class SearchActivity : Activity() {
 
     companion object {
         private val marks = Regex("\\p{Mn}+")
+        private val french = Regex("(^|[^A-Z])(FR|FRA|FRE|FRENCH|TRUEFRENCH|VF|VFF|VFQ|FRANCE|MULTI)([^A-Z]|$)")
+        private val english = Regex("(^|[^A-Z])(EN|ENG|ENGLISH|UK|US|USA|VO)([^A-Z]|$)")
+
+        /** 0 = version française, 1 = anglaise, 2 = autres langues (tri stable). */
+        fun langRank(name: String, category: String): Int {
+            val n = name.uppercase()
+            val c = category.uppercase()
+            return when {
+                french.containsMatchIn(n) -> 0
+                english.containsMatchIn(n) -> 1
+                french.containsMatchIn(c) -> 0
+                english.containsMatchIn(c) -> 1
+                else -> 2
+            }
+        }
 
         fun normalize(s: String): String =
             marks.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), "").trim()
