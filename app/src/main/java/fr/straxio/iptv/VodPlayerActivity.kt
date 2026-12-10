@@ -305,6 +305,27 @@ class VodPlayerActivity : Activity() {
         optSeries.visibility = if (isSeries) View.VISIBLE else View.GONE
     }
 
+    /** « Épisode suivant » pendant les 45 dernières secondes (générique). */
+    private fun updateSkipButton() {
+        val p = player ?: return
+        val d = p.duration
+        val left = d - p.currentPosition
+        val show = hasNext && d > 0 && left in 1..45_000 && endScreen.visibility != View.VISIBLE
+        if (show && skipToNext.visibility != View.VISIBLE) {
+            skipToNext.visibility = View.VISIBLE
+            if (!playerView.isControllerFullyVisible) skipToNext.requestFocus()
+        } else if (!show && skipToNext.visibility == View.VISIBLE) {
+            skipToNext.visibility = View.GONE
+        }
+    }
+
+    private fun backToSeries() {
+        savePosition()
+        val id = seriesId ?: return
+        if (!fromSeries) Vod.series.firstOrNull { it.id == id }?.let { SeriesActivity.start(this, it) }
+        finish()
+    }
+
     // ---------------- Fin ----------------
 
     private fun showEndScreen() {
