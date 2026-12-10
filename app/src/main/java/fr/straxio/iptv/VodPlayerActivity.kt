@@ -32,7 +32,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
-import java.util.Locale
 
 /**
  * Lecture d'un film ou d'un épisode : options (audio, sous-titres, format, vitesse, veille),
@@ -480,7 +479,8 @@ class VodPlayerActivity : Activity() {
                 if (!g.isTrackSupported(i)) continue
                 n++
                 val f = g.getTrackFormat(i)
-                options += Option(trackLabel(f, n), g.isTrackSelected(i)) {
+                options += Option(Players.trackLabel(f, n), g.isTrackSelected(i)) {
+                    if (type == C.TRACK_TYPE_AUDIO && f.language != null) prefs.audioLanguage = f.language
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(type, false)
                         .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
@@ -494,28 +494,6 @@ class VodPlayerActivity : Activity() {
             return
         }
         showPanel(if (audio) "Piste audio" else "Sous-titres", options)
-    }
-
-    private fun trackLabel(f: Format, n: Int): String {
-        val lang = f.language?.let { code ->
-            val name = Locale(code).getDisplayLanguage(Locale.FRENCH)
-            if (name.isNotBlank() && !name.equals(code, true)) name.replaceFirstChar { it.uppercase() } else code.uppercase()
-        }
-        val mime = f.sampleMimeType ?: ""
-        val codec = when {
-            mime.contains("eac3") -> "Dolby Digital Plus"
-            mime.contains("ac3") -> "Dolby Digital"
-            mime.contains("dts") -> "DTS"
-            mime.contains("truehd") -> "Dolby TrueHD"
-            mime.contains("mp4a") -> "AAC"
-            else -> null
-        }
-        val ch = when (f.channelCount) {
-            Format.NO_VALUE, 0 -> null
-            1 -> "mono"; 2 -> "stéréo"; 6 -> "5.1"; 8 -> "7.1"
-            else -> "${f.channelCount} canaux"
-        }
-        return listOfNotNull(f.label ?: lang ?: "Piste $n", codec, ch).joinToString(" · ")
     }
 
     private fun showFormatPanel() {

@@ -107,6 +107,11 @@ class Prefs(context: Context) {
         }
     }.getOrDefault(emptyList())
 
+    /** Langue audio préférée (code ISO), choisie dans le lecteur. */
+    var audioLanguage: String?
+        get() = sp.getString("audioLang", null)
+        set(v) = sp.edit().putString("audioLang", v).apply()
+
     fun recents(): List<String> =
         (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
 

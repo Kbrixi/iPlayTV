@@ -669,6 +669,7 @@ class MainActivity : Activity() {
     private fun exitFullscreen() {
         fullscreen = false
         miniPanel.visibility = View.GONE
+        findViewById<View>(R.id.langPanel).visibility = View.GONE
         infoBar.visibility = View.GONE
         main.removeCallbacks(hideInfo)
         browse.visibility = View.VISIBLE
@@ -779,16 +780,67 @@ class MainActivity : Activity() {
         refreshIndicators()
     }
 
+    // ---------------- Langue de diffusion ----------------
+
+    private fun showLanguagePanel() {
+        val p = player ?: return
+        val options = ArrayList<Triple<String, Boolean, () -> Unit>>()
+        var n = 0
+        for (g in p.currentTracks.groups) {
+            if (g.type != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                n++
+                val f = g.getTrackFormat(i)
+                options += Triple(Players.trackLabel(f, n), g.isTrackSelected(i)) {
+                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
+                        .apply { f.language?.let { setPreferredAudioLanguage(it) } }
+                        .build()
+                    // Retenue pour les chaînes suivantes qui proposent cette langue.
+                    f.language?.let { prefs.audioLanguage = it }
+                }
+            }
+        }
+        if (options.size <= 1) {
+            Toast.makeText(this, if (options.isEmpty()) "Aucune piste audio détectée" else "Une seule langue est diffusée sur cette chaîne", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val list = findViewById<RecyclerView>(R.id.langList)
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(
+                LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false)) {}
+            override fun getItemCount() = options.size
+            override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
+                val (label, checked, action) = options[position]
+                val tv = h.itemView as TextView
+                tv.text = (if (checked) "✓  " else "     ") + label
+                tv.isSelected = checked
+                tv.setOnClickListener { action(); hideLanguagePanel() }
+            }
+        }
+        infoBar.visibility = View.GONE
+        findViewById<View>(R.id.langPanel).visibility = View.VISIBLE
+        val sel = options.indexOfFirst { it.second }.coerceAtLeast(0)
+        list.post { (list.findViewHolderForAdapterPosition(sel)?.itemView ?: list.getChildAt(0))?.requestFocus() }
+    }
+
+    private fun hideLanguagePanel() {
+        findViewById<View>(R.id.langPanel).visibility = View.GONE
+    }
+
     // ---------------- Télécommande ----------------
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!fullscreen || miniPanel.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
+        if (!fullscreen || miniPanel.visibility == View.VISIBLE ||
+            findViewById<View>(R.id.langPanel).visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
         val code = event.keyCode
         val handled = code in listOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_UP,
-            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_INFO
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MENU
         ) || code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9
         if (!handled) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return true
@@ -797,6 +849,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> zap(+1)
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> zap(-1)
             KeyEvent.KEYCODE_DPAD_LEFT -> showMiniList()
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MENU -> showLanguagePanel()
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 if (digits.length < 5) digits += (code - KeyEvent.KEYCODE_0).toString()
                 infoName.text = digits
@@ -819,6 +872,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             miniPanel.visibility == View.VISIBLE -> hideMiniList()
+            findViewById<View>(R.id.langPanel).visibility == View.VISIBLE -> hideLanguagePanel()
             fullscreen && backToHomeFromFullscreen -> finish()
             fullscreen -> exitFullscreen()
             loading.visibility == View.VISIBLE -> super.onBackPressed()
