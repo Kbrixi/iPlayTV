@@ -22,7 +22,11 @@ object Players {
     fun trackSelector(ctx: Context) = DefaultTrackSelector(ctx).apply {
         val chosen = Prefs(ctx).audioLanguage
         val langs = (listOfNotNull(chosen) + listOf("fr", "fra", "fre")).distinct().toTypedArray()
-        setParameters(buildUponParameters().setPreferredAudioLanguages(*langs))
+        val sub = Prefs(ctx).subtitleLanguage
+        setParameters(
+            buildUponParameters().setPreferredAudioLanguages(*langs)
+                .setPreferredTextLanguage(sub)
+        )
     }
 
     fun languageName(code: String?): String? {

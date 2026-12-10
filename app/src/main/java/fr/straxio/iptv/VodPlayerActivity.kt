@@ -471,6 +471,7 @@ class VodPlayerActivity : Activity() {
             options += Option("Désactivés", off) {
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                prefs.subtitleLanguage = null
             }
         }
         var n = 0
@@ -481,6 +482,7 @@ class VodPlayerActivity : Activity() {
                 val f = g.getTrackFormat(i)
                 options += Option(Players.trackLabel(f, n), g.isTrackSelected(i)) {
                     if (type == C.TRACK_TYPE_AUDIO && f.language != null) prefs.audioLanguage = f.language
+                    if (type == C.TRACK_TYPE_TEXT) prefs.subtitleLanguage = f.language ?: "und"
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(type, false)
                         .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))

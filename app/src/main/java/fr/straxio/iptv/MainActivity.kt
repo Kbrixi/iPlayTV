@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -782,48 +783,88 @@ class MainActivity : Activity() {
 
     // ---------------- Langue de diffusion ----------------
 
+    /** Ligne du panneau : un titre de section (action nulle) ou un choix. */
+    private class LangRow(val label: String, val checked: Boolean, val action: (() -> Unit)?)
+
     private fun showLanguagePanel() {
         val p = player ?: return
-        val options = ArrayList<Triple<String, Boolean, () -> Unit>>()
+        val audio = ArrayList<LangRow>()
+        val subs = ArrayList<LangRow>()
         var n = 0
         for (g in p.currentTracks.groups) {
-            if (g.type != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue
+            if (g.type != C.TRACK_TYPE_AUDIO && g.type != C.TRACK_TYPE_TEXT) continue
             for (i in 0 until g.length) {
                 if (!g.isTrackSupported(i)) continue
                 n++
                 val f = g.getTrackFormat(i)
-                options += Triple(Players.trackLabel(f, n), g.isTrackSelected(i)) {
-                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
-                        .apply { f.language?.let { setPreferredAudioLanguage(it) } }
-                        .build()
-                    // Retenue pour les chaînes suivantes qui proposent cette langue.
-                    f.language?.let { prefs.audioLanguage = it }
+                val override = androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)
+                if (g.type == C.TRACK_TYPE_AUDIO) {
+                    audio += LangRow(Players.trackLabel(f, n), g.isTrackSelected(i)) {
+                        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(override)
+                            .apply { f.language?.let { setPreferredAudioLanguage(it) } }
+                            .build()
+                        // Retenue pour les chaînes suivantes qui proposent cette langue.
+                        f.language?.let { prefs.audioLanguage = it }
+                    }
+                } else {
+                    val label = f.label ?: Players.languageName(f.language) ?: "Sous-titres $n"
+                    subs += LangRow(label, g.isTrackSelected(i)) {
+                        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                            .setOverrideForType(override)
+                            .setPreferredTextLanguage(f.language)
+                            .build()
+                        prefs.subtitleLanguage = f.language ?: "und"
+                    }
                 }
             }
         }
-        if (options.size <= 1) {
-            Toast.makeText(this, if (options.isEmpty()) "Aucune piste audio détectée" else "Une seule langue est diffusée sur cette chaîne", Toast.LENGTH_SHORT).show()
+        if (audio.size <= 1 && subs.isEmpty()) {
+            Toast.makeText(this,
+                if (audio.isEmpty()) "Aucune piste audio détectée" else "Une seule langue et aucun sous-titre sur cette chaîne",
+                Toast.LENGTH_SHORT).show()
             return
         }
+        val rows = ArrayList<LangRow>()
+        rows += LangRow("AUDIO", false, null)
+        rows += audio
+        rows += LangRow("SOUS-TITRES", false, null)
+        if (subs.isEmpty()) {
+            rows += LangRow("Aucun sous-titre sur cette chaîne", false, null)
+        } else {
+            val off = subs.none { it.checked }
+            rows += LangRow("Désactivés", off) {
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                prefs.subtitleLanguage = null
+            }
+            rows += subs
+        }
+
         val list = findViewById<RecyclerView>(R.id.langList)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(
                 LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false)) {}
-            override fun getItemCount() = options.size
+            override fun getItemCount() = rows.size
             override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
-                val (label, checked, action) = options[position]
+                val r = rows[position]
                 val tv = h.itemView as TextView
-                tv.text = (if (checked) "✓  " else "     ") + label
-                tv.isSelected = checked
-                tv.setOnClickListener { action(); hideLanguagePanel() }
+                val header = r.action == null
+                tv.isFocusable = !header
+                tv.setTextColor(getColor(if (header) R.color.accent else R.color.text))
+                tv.textSize = if (header) 12f else 15f
+                tv.text = if (header) r.label else (if (r.checked) "✓  " else "     ") + r.label
+                tv.isSelected = r.checked
+                tv.setOnClickListener(if (header) null else View.OnClickListener { r.action?.invoke(); hideLanguagePanel() })
             }
         }
         infoBar.visibility = View.GONE
         findViewById<View>(R.id.langPanel).visibility = View.VISIBLE
-        val sel = options.indexOfFirst { it.second }.coerceAtLeast(0)
-        list.post { (list.findViewHolderForAdapterPosition(sel)?.itemView ?: list.getChildAt(0))?.requestFocus() }
+        val sel = rows.indexOfFirst { it.checked && it.action != null }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { it.action != null }
+        list.post { list.findViewHolderForAdapterPosition(sel)?.itemView?.requestFocus() }
     }
 
     private fun hideLanguagePanel() {

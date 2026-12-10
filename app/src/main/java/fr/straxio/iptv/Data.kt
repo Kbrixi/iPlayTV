@@ -112,6 +112,11 @@ class Prefs(context: Context) {
         get() = sp.getString("audioLang", null)
         set(v) = sp.edit().putString("audioLang", v).apply()
 
+    /** Sous-titres préférés : code de langue, ou null pour les désactiver. */
+    var subtitleLanguage: String?
+        get() = sp.getString("subLang", null)
+        set(v) = sp.edit().putString("subLang", v).apply()
+
     fun recents(): List<String> =
         (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
 
