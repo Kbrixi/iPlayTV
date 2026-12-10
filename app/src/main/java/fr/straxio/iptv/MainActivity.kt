@@ -597,6 +597,8 @@ class MainActivity : Activity() {
         previewName.text = ch.name
         previewDetail.text = ch.group + " · en aperçu"
         loadLogo(previewLogo, ch.logo)
+        findViewById<View>(R.id.previewEpg).visibility = View.GONE
+        Epg.request(prefs, ch) { list -> if (playing?.key == ch.key) showPreviewEpg(list) }
         refreshIndicators()
         if (fullscreen) showInfoBar()
     }
@@ -693,9 +695,55 @@ class MainActivity : Activity() {
         infoFav.visibility = if (prefs.isFavorite(ch)) View.VISIBLE else View.GONE
         infoHints.visibility = if (hints) View.VISIBLE else View.GONE
         loadLogo(infoLogo, ch.logo)
+        findViewById<View>(R.id.infoEpg).visibility = View.GONE
+        Epg.request(prefs, ch) { list -> if (playing?.key == ch.key) showInfoEpg(list) }
         infoBar.visibility = View.VISIBLE
         main.removeCallbacks(hideInfo)
         main.postDelayed(hideInfo, 5000)
+    }
+
+    // ---------------- Guide des programmes ----------------
+
+    private fun nowAndNext(list: List<Program>): Pair<Program?, Program?> {
+        val now = System.currentTimeMillis()
+        val cur = list.firstOrNull { it.start <= now && it.end > now }
+        val next = list.firstOrNull { it.start >= (cur?.end ?: now) && it !== cur }
+        return cur to next
+    }
+
+    private fun showPreviewEpg(list: List<Program>) {
+        val (cur, next) = nowAndNext(list)
+        val box = findViewById<View>(R.id.previewEpg)
+        if (cur == null && next == null) { box.visibility = View.GONE; return }
+        box.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.previewNowLabel).text =
+            if (cur != null) "MAINTENANT  ·  ${cur.hours()}" else "À SUIVRE"
+        findViewById<TextView>(R.id.previewNow).text = (cur ?: next)?.title ?: ""
+        val bar = findViewById<android.widget.ProgressBar>(R.id.previewProgress)
+        bar.visibility = if (cur != null) View.VISIBLE else View.GONE
+        bar.progress = cur?.progress() ?: 0
+        val n = if (cur != null) next else null
+        findViewById<TextView>(R.id.previewNext).apply {
+            text = n?.let { "Ensuite  ${it.startHour()}  ${it.title}" } ?: ""
+            visibility = if (n != null) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun showInfoEpg(list: List<Program>) {
+        val (cur, next) = nowAndNext(list)
+        val box = findViewById<View>(R.id.infoEpg)
+        if (cur == null && next == null) { box.visibility = View.GONE; return }
+        box.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.infoNow).text =
+            if (cur != null) "${cur.title}   ${cur.hours()}" else "À suivre : ${next?.title}"
+        val bar = findViewById<android.widget.ProgressBar>(R.id.infoProgress)
+        bar.visibility = if (cur != null) View.VISIBLE else View.GONE
+        bar.progress = cur?.progress() ?: 0
+        val n = if (cur != null) next else null
+        findViewById<TextView>(R.id.infoNext).apply {
+            text = n?.let { "Ensuite  ${it.startHour()}  ${it.title}" } ?: ""
+            visibility = if (n != null) View.VISIBLE else View.GONE
+        }
     }
 
     private fun showMiniList() {
@@ -829,6 +877,7 @@ class MainActivity : Activity() {
             val name: TextView = v.findViewById(R.id.channelName)
             val playingIcon: View = v.findViewById(R.id.channelPlaying)
             val fav: View = v.findViewById(R.id.channelFav)
+            val program: TextView = v.findViewById(R.id.channelProgram)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
@@ -874,6 +923,20 @@ class MainActivity : Activity() {
             holder.playingIcon.visibility = if (isPlaying) View.VISIBLE else View.GONE
             holder.name.setTextColor(getColor(if (isPlaying) R.color.accent else R.color.text))
             holder.fav.visibility = if (prefs.isFavorite(ch)) View.VISIBLE else View.GONE
+            // Programme en cours, demandé au serveur pour les lignes affichées.
+            val now = Epg.nowPlaying(ch)
+            if (now != null) {
+                holder.program.text = now.title
+                holder.program.visibility = View.VISIBLE
+            } else {
+                holder.program.visibility = View.GONE
+                if (Epg.cached(ch) == null) Epg.request(prefs, ch) { list ->
+                    if (list.isNotEmpty()) {
+                        val i = items.indexOfFirst { it.url == ch.url }
+                        if (i >= 0) notifyItemChanged(i, PAYLOAD)
+                    }
+                }
+            }
         }
     }
 

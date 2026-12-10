@@ -107,22 +107,6 @@ class Prefs(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    /** Repères du générique de début d'une saison : (début, fin) en ms. */
-    fun intro(key: String): Pair<Long, Long>? {
-        val v = sp.getString("intro:$key", null) ?: return null
-        val p = v.split(",").mapNotNull { it.toLongOrNull() }
-        return if (p.size == 2 && p[1] > p[0]) p[0] to p[1] else null
-    }
-
-    fun setIntro(key: String, start: Long, end: Long) =
-        sp.edit().putString("intro:$key", "$start,$end").apply()
-
-    fun clearIntro(key: String) = sp.edit().remove("intro:$key").apply()
-
-    var autoSkipIntro: Boolean
-        get() = sp.getBoolean("autoSkipIntro", false)
-        set(v) = sp.edit().putBoolean("autoSkipIntro", v).apply()
-
     fun recents(): List<String> =
         (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
 
@@ -162,6 +146,7 @@ object ChannelRepo {
         groups = emptyList()
         byKey = emptyMap()
         Vod.invalidate()
+        Epg.clear()
     }
 
     /** À appeler hors du thread principal. */

@@ -307,6 +307,11 @@ class HomeActivity : Activity() {
         }
         liveEmpty.visibility = View.GONE
         liveName.text = c.name
+        Epg.request(prefs, c) { list ->
+            val now = System.currentTimeMillis()
+            val cur = list.firstOrNull { it.start <= now && it.end > now }
+            if (liveChannel?.key == c.key && cur != null) liveName.text = "${c.name}  ·  ${cur.title}"
+        }
         if (c.logo != null) liveLogo.load(c.logo) else liveLogo.setImageDrawable(null)
         val b = MediaItem.Builder().setUri(c.url)
         if (c.url.contains(".m3u8", true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
