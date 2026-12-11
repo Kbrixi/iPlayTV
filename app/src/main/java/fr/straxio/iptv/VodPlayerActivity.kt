@@ -235,6 +235,7 @@ class VodPlayerActivity : Activity() {
                 if (state == Player.STATE_READY) error.visibility = View.GONE
                 if (state == Player.STATE_ENDED) {
                     prefs.saveResumePosition(urls[index], 0, 0)
+                    if (!noResume) prefs.setWatched(urls[index], true)
                     showEndScreen()
                 }
             }

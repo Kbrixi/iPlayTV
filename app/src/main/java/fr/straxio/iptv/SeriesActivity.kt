@@ -75,8 +75,18 @@ class SeriesActivity : Activity() {
         episodes = list
         seasons = list.map { it.season }.distinct().sorted()
         seasonAdapter.notifyDataSetChanged()
-        selectSeason(seasons.firstOrNull() ?: 1)
-        seasonList.post { seasonList.getChildAt(0)?.requestFocus() }
+        // Ouvrir sur le prochain épisode à regarder : l'épisode entamé, sinon le premier non vu.
+        val next = list.firstOrNull { prefs.resumePosition(it.url) > 0 }
+            ?: list.indexOfLast { prefs.isWatched(it.url) }.let { i -> if (i >= 0) list.getOrNull(i + 1) else null }
+        val season = next?.season ?: seasons.firstOrNull() ?: 1
+        selectSeason(season)
+        if (next != null) {
+            val pos = episodeAdapter.items.indexOf(next)
+            episodeList.scrollToPosition(pos)
+            episodeList.post { episodeList.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
+        } else {
+            seasonList.post { seasonList.getChildAt(0)?.requestFocus() }
+        }
     }
 
     private fun selectSeason(season: Int) {
@@ -95,6 +105,7 @@ class SeriesActivity : Activity() {
     override fun onResume() {
         super.onResume()
         episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
+        seasonAdapter.notifyDataSetChanged()
     }
 
     override fun onDestroy() {
@@ -112,8 +123,9 @@ class SeriesActivity : Activity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val s = seasons[position]
-            val n = episodes.count { it.season == s }
-            holder.text.text = "Saison $s  ($n)"
+            val eps = episodes.filter { it.season == s }
+            val seen = eps.count { prefs.isWatched(it.url) && prefs.resumePosition(it.url) == 0L }
+            holder.text.text = if (seen > 0) "Saison $s  ·  $seen/${eps.size} vus" else "Saison $s  (${eps.size})"
             holder.text.tag = s
             holder.text.isSelected = s == currentSeason
             holder.text.setOnFocusChangeListener { _, has ->
@@ -131,6 +143,8 @@ class SeriesActivity : Activity() {
             val title: TextView = v.findViewById(R.id.episodeTitle)
             val meta: TextView = v.findViewById(R.id.episodeMeta)
             val plot: TextView = v.findViewById(R.id.episodePlot)
+            val watched: View = v.findViewById(R.id.episodeWatched)
+            val progress: android.widget.ProgressBar = v.findViewById(R.id.episodeProgress)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
@@ -142,10 +156,36 @@ class SeriesActivity : Activity() {
             val e = items[position]
             holder.title.text = "${e.number}. ${e.title}"
             val resume = prefs.resumePosition(e.url)
+            val total = prefs.resumeDuration(e.url)
+            val seen = prefs.isWatched(e.url)
+            holder.watched.visibility = if (seen && resume == 0L) View.VISIBLE else View.GONE
+            if (resume > 0 && total > 0) {
+                holder.progress.visibility = View.VISIBLE
+                holder.progress.progress = ((resume * 100) / total).toInt().coerceIn(2, 100)
+            } else holder.progress.visibility = View.GONE
+            holder.title.alpha = if (seen && resume == 0L) 0.6f else 1f
             holder.meta.text = listOfNotNull(
                 e.duration,
-                if (resume > 0) "Reprendre à ${formatTime(resume)}" else null
+                when {
+                    resume > 0 && total > 0 -> "Reprendre à ${formatTime(resume)} · encore ${(total - resume) / 60_000} min"
+                    resume > 0 -> "Reprendre à ${formatTime(resume)}"
+                    seen -> "Vu"
+                    else -> null
+                }
             ).joinToString("  ·  ")
+            holder.itemView.setOnLongClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION) return@setOnLongClickListener true
+                val ep = items[pos]
+                val nowSeen = !prefs.isWatched(ep.url) || prefs.resumePosition(ep.url) > 0
+                prefs.setWatched(ep.url, nowSeen)
+                if (!nowSeen) prefs.saveResumePosition(ep.url, 0, 0)
+                android.widget.Toast.makeText(this@SeriesActivity,
+                    if (nowSeen) "Marqué comme vu" else "Marqué comme non vu", android.widget.Toast.LENGTH_SHORT).show()
+                notifyItemChanged(pos)
+                seasonAdapter.notifyDataSetChanged()
+                true
+            }
             holder.plot.text = e.plot ?: ""
             holder.plot.visibility = if (e.plot.isNullOrBlank()) View.GONE else View.VISIBLE
             if (e.image != null) holder.image.load(e.image) else holder.image.load(series.poster)

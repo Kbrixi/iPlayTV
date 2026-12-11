@@ -86,6 +86,11 @@ class Prefs(context: Context) {
         val keep = position > 30_000 && (duration <= 0 || position < duration - 120_000)
         val e = sp.edit()
         if (keep) e.putLong("pos:" + url.hashCode(), position) else e.remove("pos:" + url.hashCode())
+        if (keep && duration > 0) e.putLong("dur:" + url.hashCode(), duration) else e.remove("dur:" + url.hashCode())
+        // Arrivé au générique de fin : l'épisode ou le film compte comme vu.
+        if (duration > 0 && position >= duration - 120_000) {
+            e.putStringSet("watched", watchedSet() + url.hashCode().toString())
+        }
         // Liste « Reprendre la lecture » de l'accueil.
         val list = resumeList().filter { it.url != url }.toMutableList()
         if (keep && title != null) list.add(0, ResumeEntry(url, title, poster, subtitle ?: "", position, duration, seriesId, category))
@@ -118,6 +123,20 @@ class Prefs(context: Context) {
     var subtitleLanguage: String?
         get() = sp.getString("subLang", null)
         set(v) = sp.edit().putString("subLang", v).apply()
+
+    private fun watchedSet(): Set<String> = sp.getStringSet("watched", emptySet()) ?: emptySet()
+
+    fun isWatched(url: String) = watchedSet().contains(url.hashCode().toString())
+
+    fun setWatched(url: String, watched: Boolean) {
+        val k = url.hashCode().toString()
+        val e = sp.edit().putStringSet("watched", if (watched) watchedSet() + k else watchedSet() - k)
+        if (watched) e.remove("pos:" + url.hashCode()).remove("dur:" + url.hashCode())
+        e.apply()
+    }
+
+    /** Durée connue d'un épisode entamé (0 si inconnue). */
+    fun resumeDuration(url: String): Long = sp.getLong("dur:" + url.hashCode(), 0L)
 
     fun recents(): List<String> =
         (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
