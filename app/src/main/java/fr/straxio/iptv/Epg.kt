@@ -69,9 +69,9 @@ object Epg {
 
     fun clear() = cache.clear()
 
-    private data class Creds(val server: String, val user: String, val pass: String)
+    data class Creds(val server: String, val user: String, val pass: String)
 
-    private fun credentials(prefs: Prefs): Creds? = when (prefs.type) {
+    fun credentials(prefs: Prefs): Creds? = when (prefs.type) {
         Prefs.TYPE_XTREAM -> Creds(Xtream.normalizeServer(prefs.server), prefs.user, prefs.pass)
         Prefs.TYPE_M3U -> runCatching {
             // Liste M3U d'un serveur Xtream : http://serveur:port/get.php?username=…&password=…
@@ -85,6 +85,26 @@ object Epg {
     }
 
     /** L'identifiant de flux est le dernier segment de l'adresse : …/live/user/pass/12345.ts */
+    /**
+     * Adresses de replay d'un programme (format Xtream « timeshift »), la seconde en secours.
+     * Null si la chaîne ne propose pas le replay.
+     */
+    fun catchupUrls(prefs: Prefs, ch: Channel, p: Program): List<String>? {
+        if (!ch.archive) return null
+        val c = credentials(prefs) ?: return null
+        val id = streamId(ch.url) ?: return null
+        val fmt = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US)
+        ChannelRepo.serverTimeZone?.let { fmt.timeZone = java.util.TimeZone.getTimeZone(it) }
+        val start = fmt.format(Date(p.start))
+        val minutes = ((p.end - p.start) / 60_000 + 5).coerceAtLeast(10)
+        val u = enc(c.user)
+        val pw = enc(c.pass)
+        return listOf(
+            "${c.server}/timeshift/$u/$pw/$minutes/$start/$id.ts",
+            "${c.server}/streaming/timeshift.php?username=$u&password=$pw&stream=$id&start=$start&duration=$minutes"
+        )
+    }
+
     private fun streamId(url: String): String? =
         url.substringBefore('?').substringAfterLast('/').substringBefore('.').takeIf { it.isNotBlank() && it.all(Char::isDigit) }
 

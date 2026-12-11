@@ -18,7 +18,9 @@ data class Channel(
     val name: String,
     val url: String,
     val logo: String?,
-    val group: String
+    val group: String,
+    /** La chaîne propose le replay (retour au début des programmes). */
+    val archive: Boolean = false
 ) {
     /** Identifiant stable (indépendant des identifiants du compte). */
     val key: String get() = "$group|$name"
@@ -148,6 +150,8 @@ object ChannelRepo {
     var channels: List<Channel> = emptyList()
     var groups: List<String> = emptyList()
     var byKey: Map<String, Channel> = emptyMap()
+    /** Fuseau horaire du serveur Xtream, utilisé pour les adresses de replay. */
+    var serverTimeZone: String? = null
     var loaded = false
 
     fun invalidate() {
@@ -283,6 +287,7 @@ object M3u {
         var logo: String? = null
         var group: String? = null
         var extGroup: String? = null
+        var archive = false
         for (raw in lines) {
             val line = raw.trim().removePrefix("﻿")
             if (line.isEmpty()) continue
@@ -294,6 +299,8 @@ object M3u {
                     if (name.isNullOrBlank()) name = attrs["tvg-name"]
                     logo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() }
                     group = attrs["group-title"]?.takeIf { it.isNotBlank() }
+                    archive = listOf("catchup", "catchup-days", "tvg-rec", "timeshift")
+                        .any { k -> attrs[k]?.let { it.isNotBlank() && it != "0" } == true }
                 }
                 line.startsWith("#EXTGRP:", ignoreCase = true) -> {
                     extGroup = line.substringAfter(":").trim()
@@ -306,11 +313,12 @@ object M3u {
                                 name = name!!.ifBlank { "Sans nom" },
                                 url = line,
                                 logo = logo,
-                                group = group ?: extGroup ?: "Autres"
+                                group = group ?: extGroup ?: "Autres",
+                                archive = archive
                             )
                         )
                     }
-                    name = null; logo = null; group = null; extGroup = null
+                    name = null; logo = null; group = null; extGroup = null; archive = false
                 }
             }
         }
@@ -347,6 +355,8 @@ object Xtream {
             val ui = JSONObject(info).optJSONObject("user_info")
             if (ui != null && ui.optInt("auth", 1) == 0) throw IOException("Identifiants refusés par le serveur")
             if (ui != null && ui.optString("status").equals("Expired", true)) throw IOException("Abonnement expiré")
+            JSONObject(info).optJSONObject("server_info")?.optString("timezone")
+                ?.takeIf { it.isNotBlank() }?.let { ChannelRepo.serverTimeZone = it }
         }
 
         val categories = HashMap<String, String>()
@@ -370,7 +380,8 @@ object Xtream {
                         name = o["name"] ?: "Sans nom",
                         url = "$server/live/${enc(user)}/${enc(pass)}/$id.ts",
                         logo = o["stream_icon"]?.takeIf { it.isNotBlank() && it != "null" },
-                        group = categories[o["category_id"].orEmpty()] ?: "Autres"
+                        group = categories[o["category_id"].orEmpty()] ?: "Autres",
+                        archive = o["tv_archive"] == "1"
                     )
                 )
             }

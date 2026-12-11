@@ -429,7 +429,7 @@
                 <TextView style="@style/KeyCap" android:text="0-9" />
                 <TextView style="@style/KeyHint" android:layout_marginEnd="10dp" android:text="numéro" />
                 <TextView style="@style/KeyCap" android:text="▶" />
-                <TextView style="@style/KeyHint" android:layout_marginEnd="10dp" android:text="langue, sous-titres" />
+                <TextView style="@style/KeyHint" android:layout_marginEnd="10dp" android:text="début, langue" />
                 <TextView style="@style/KeyCap" android:text="RETOUR" />
                 <TextView style="@style/KeyHint" android:text="quitter le plein écran" />
             </LinearLayout>
@@ -452,7 +452,7 @@
             android:layout_height="wrap_content"
             android:paddingStart="4dp"
             android:paddingBottom="12dp"
-            android:text="Langue et sous-titres"
+            android:text="Options de la chaîne"
             android:textColor="@color/text"
             android:textSize="20sp"
             android:textStyle="bold" />

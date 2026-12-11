@@ -820,13 +820,25 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (audio.size <= 1 && subs.isEmpty()) {
+        // Retour au début du programme en cours (replay du fournisseur).
+        val ch = playing
+        val cur = ch?.let { Epg.nowPlaying(it) }
+        val catchup = if (ch != null && cur != null) Epg.catchupUrls(prefs, ch, cur) else null
+        val restartRows = ArrayList<LangRow>()
+        if (cur != null) {
+            restartRows += LangRow("PROGRAMME", false, null)
+            restartRows += if (catchup != null) LangRow("⏮  Revoir depuis le début : ${cur.title}", false) {
+                restartFromBeginning(ch!!, cur, catchup)
+            } else LangRow("Retour au début indisponible sur cette chaîne", false, null)
+        }
+        if (catchup == null && audio.size <= 1 && subs.isEmpty()) {
             Toast.makeText(this,
                 if (audio.isEmpty()) "Aucune piste audio détectée" else "Une seule langue et aucun sous-titre sur cette chaîne",
                 Toast.LENGTH_SHORT).show()
             return
         }
         val rows = ArrayList<LangRow>()
+        rows += restartRows
         rows += LangRow("AUDIO", false, null)
         rows += audio
         rows += LangRow("SOUS-TITRES", false, null)
@@ -867,6 +879,24 @@ class MainActivity : Activity() {
         list.post { list.findViewHolderForAdapterPosition(sel)?.itemView?.requestFocus() }
     }
 
+    private fun restartFromBeginning(ch: Channel, p: Program, urls: List<String>) {
+        player?.pause()
+        VodPlayerActivity.startCatchup(this, urls, "${ch.name} · ${p.title}",
+            "Depuis le début · ${p.hours()} · Retour pour revenir au direct", ch.logo)
+    }
+
+    /** Touche « retour arrière » de la télécommande : revoir le programme depuis le début. */
+    private fun restartShortcut() {
+        val ch = playing ?: return
+        val cur = Epg.nowPlaying(ch)
+        val urls = if (cur != null) Epg.catchupUrls(prefs, ch, cur) else null
+        if (cur == null || urls == null) {
+            Toast.makeText(this, "Retour au début indisponible sur cette chaîne", Toast.LENGTH_SHORT).show()
+            return
+        }
+        restartFromBeginning(ch, cur, urls)
+    }
+
     private fun hideLanguagePanel() {
         findViewById<View>(R.id.langPanel).visibility = View.GONE
     }
@@ -881,7 +911,8 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_UP,
-            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MENU
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS
         ) || code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9
         if (!handled) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return true
@@ -891,6 +922,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> zap(-1)
             KeyEvent.KEYCODE_DPAD_LEFT -> showMiniList()
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MENU -> showLanguagePanel()
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> restartShortcut()
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 if (digits.length < 5) digits += (code - KeyEvent.KEYCODE_0).toString()
                 infoName.text = digits

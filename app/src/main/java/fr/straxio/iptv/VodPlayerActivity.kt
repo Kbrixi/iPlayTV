@@ -74,6 +74,8 @@ class VodPlayerActivity : Activity() {
     private var index = 0
     private var resumeMs = -1L
     private var askResume = true
+    private var noResume = false
+    private var fallbacks: ArrayDeque<String> = ArrayDeque()
 
     // Options
     private var resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -141,6 +143,9 @@ class VodPlayerActivity : Activity() {
         seriesId = intent.getStringExtra(EXTRA_SERIES_ID)
         category = intent.getStringExtra(EXTRA_CATEGORY)
         fromSeries = intent.getBooleanExtra(EXTRA_FROM_SERIES, false)
+        noResume = intent.getBooleanExtra(EXTRA_NO_RESUME, false)
+        fallbacks = ArrayDeque((intent.getStringArrayExtra(EXTRA_FALLBACKS) ?: emptyArray()).toList())
+        if (noResume) askResume = false
         index = savedInstanceState?.getInt(EXTRA_INDEX) ?: intent.getIntExtra(EXTRA_INDEX, 0)
         resumeMs = savedInstanceState?.getLong(KEY_POS, -1L) ?: -1L
         askResume = savedInstanceState == null
@@ -205,6 +210,13 @@ class VodPlayerActivity : Activity() {
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
+                // Replay : autre format d'adresse en secours.
+                val alt = fallbacks.removeFirstOrNull()
+                if (alt != null) {
+                    urls = urls.copyOf().also { it[index] = alt }
+                    loadCurrent(0)
+                    return
+                }
                 error.text = "Lecture impossible\n(${e.errorCodeName})"
                 error.visibility = View.VISIBLE
                 playerView.showController()
@@ -288,6 +300,7 @@ class VodPlayerActivity : Activity() {
     }
 
     private fun savePosition() {
+        if (noResume) return
         val p = player ?: return
         if (p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE) return
         prefs.saveResumePosition(
@@ -304,12 +317,12 @@ class VodPlayerActivity : Activity() {
         optSeries.visibility = if (isSeries) View.VISIBLE else View.GONE
     }
 
-    /** « Épisode suivant » pendant les 45 dernières secondes (générique). */
+    /** « Épisode suivant » pendant les 2 min 30 de la fin (générique). */
     private fun updateSkipButton() {
         val p = player ?: return
         val d = p.duration
         val left = d - p.currentPosition
-        val show = hasNext && d > 0 && left in 1..45_000 && endScreen.visibility != View.VISIBLE
+        val show = hasNext && d > 0 && left in 1..150_000 && endScreen.visibility != View.VISIBLE
         if (show && skipToNext.visibility != View.VISIBLE) {
             skipToNext.visibility = View.VISIBLE
             if (!playerView.isControllerFullyVisible) skipToNext.requestFocus()
@@ -592,6 +605,21 @@ class VodPlayerActivity : Activity() {
         const val EXTRA_CATEGORY = "category"
         const val EXTRA_FROM_SERIES = "fromSeries"
         const val EXTRA_START = "startMs"
+        const val EXTRA_NO_RESUME = "noResume"
+        const val EXTRA_FALLBACKS = "fallbacks"
+
+        /** Replay d'un programme TV depuis son début. */
+        fun startCatchup(ctx: Context, urls: List<String>, title: String, subtitle: String, poster: String?) {
+            ctx.startActivity(
+                Intent(ctx, VodPlayerActivity::class.java)
+                    .putExtra(EXTRA_URLS, arrayOf(urls.first()))
+                    .putExtra(EXTRA_FALLBACKS, urls.drop(1).toTypedArray())
+                    .putExtra(EXTRA_TITLES, arrayOf(title))
+                    .putExtra(EXTRA_SUBTITLES, arrayOf(subtitle))
+                    .putExtra(EXTRA_POSTER, poster)
+                    .putExtra(EXTRA_NO_RESUME, true)
+            )
+        }
         private const val KEY_POS = "pos"
 
         /** Un film. */
