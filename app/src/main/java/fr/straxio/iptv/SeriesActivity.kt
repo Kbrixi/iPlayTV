@@ -156,7 +156,8 @@ class SeriesActivity : Activity() {
             val e = items[position]
             holder.title.text = "${e.number}. ${e.title}"
             val resume = prefs.resumePosition(e.url)
-            val total = prefs.resumeDuration(e.url)
+            // Durée mémorisée à la lecture, sinon celle annoncée par le fournisseur.
+            val total = prefs.resumeDuration(e.url).takeIf { it > 0 } ?: durationMs(e.duration)
             val seen = prefs.isWatched(e.url)
             holder.watched.visibility = if (seen && resume == 0L) View.VISIBLE else View.GONE
             if (resume > 0 && total > 0) {
@@ -204,6 +205,17 @@ class SeriesActivity : Activity() {
 
         fun start(ctx: Context, s: Series) {
             ctx.startActivity(Intent(ctx, SeriesActivity::class.java).putExtra(EXTRA_ID, s.id))
+        }
+
+        /** « 00:45:12 », « 45:12 », « 45 min » ou « 45 » → millisecondes (0 si illisible). */
+        fun durationMs(d: String?): Long {
+            if (d.isNullOrBlank()) return 0
+            val parts = d.trim().split(":").mapNotNull { it.trim().toIntOrNull() }
+            return when {
+                parts.size == 3 -> ((parts[0] * 3600L) + parts[1] * 60L + parts[2]) * 1000
+                parts.size == 2 -> (parts[0] * 60L + parts[1]) * 1000
+                else -> (d.filter { it.isDigit() }.toLongOrNull() ?: 0) * 60_000
+            }
         }
 
         fun formatTime(ms: Long): String {

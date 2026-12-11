@@ -275,7 +275,9 @@ object Vod {
                     url = "$server/series/${enc(prefs.user)}/${enc(prefs.pass)}/$id.$ext",
                     image = info?.str("movie_image"),
                     plot = info?.str("plot"),
-                    duration = info?.str("duration")
+                    duration = info?.str("duration") ?: info?.optInt("duration_secs", 0)?.takeIf { it > 0 }?.let {
+                        "%d:%02d:%02d".format(it / 3600, (it % 3600) / 60, it % 60)
+                    }
                 )
             )
         }
