@@ -72,7 +72,10 @@ object Updater {
             val as_ = assets.getJSONObject(i)
             if (as_.optString("name").endsWith(".apk")) { url = as_.optString("browser_download_url"); break }
         }
-        return Release(code, tag.removePrefix("v"), url ?: return null, o.optString("body").take(600))
+        val notes = o.optString("body").lines()
+            .filter { !it.startsWith("Co-Authored-By") && !it.startsWith("Claude-Session") }
+            .joinToString("\n").trim().take(600)
+        return Release(code, tag.removePrefix("v"), url ?: return null, notes)
     }
 
     private fun propose(a: Activity, r: Release) {
