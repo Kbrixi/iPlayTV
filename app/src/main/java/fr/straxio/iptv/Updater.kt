@@ -88,9 +88,12 @@ object Updater {
     }
 
     private fun download(a: Activity, r: Release) {
-        val view = a.layoutInflater.inflate(android.R.layout.simple_list_item_2, null)
-        val text = view.findViewById<TextView>(android.R.id.text1)
-        text.text = "Téléchargement de la version ${r.name}…"
+        // Vues créées ici même (une vue déjà rattachée à un parent ne peut pas être réutilisée).
+        val text = TextView(a).apply {
+            text = "Téléchargement de la version ${r.name}…"
+            textSize = 16f
+            setPadding(0, 0, 0, 24)
+        }
         val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         val box = android.widget.LinearLayout(a).apply {
             orientation = android.widget.LinearLayout.VERTICAL
