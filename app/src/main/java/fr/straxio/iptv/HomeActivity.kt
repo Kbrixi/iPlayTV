@@ -144,13 +144,14 @@ class HomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         showLastCrash()
+        Updater.resumePendingInstall(this)
         if (!prefs.isConfigured) {
             if (setupOpened) { finish(); return }
             setupOpened = true
             openSetup()
             return
         }
-        if (!ChannelRepo.loaded) loadChannels() else refresh()
+        if (!ChannelRepo.loaded) loadChannels() else { refresh(); Updater.checkOnLaunch(this) }
     }
 
     override fun onStop() {
@@ -196,6 +197,7 @@ class HomeActivity : Activity() {
                 if (err == null) {
                     loading.visibility = View.GONE
                     refresh()
+                    Updater.checkOnLaunch(this)
                 } else {
                     findViewById<View>(R.id.homeSpinner).visibility = View.GONE
                     loadingText.text = "Impossible de charger la liste.\n" + (err.message ?: err.javaClass.simpleName)

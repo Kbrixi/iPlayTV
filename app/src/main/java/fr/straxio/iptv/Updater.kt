@@ -1,0 +1,175 @@
+package fr.straxio.iptv
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Mise à jour intégrée : au lancement, on regarde la dernière version publiée sur GitHub.
+ * Si elle est plus récente, on propose de la télécharger et de l'installer.
+ */
+object Updater {
+    private const val LATEST = "https://api.github.com/repos/Kbrixi/iPlayTV/releases/latest"
+    private const val CHECK_EVERY = 3 * 60 * 60 * 1000L // au plus toutes les 3 heures
+    private val executor = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private var pendingApk: File? = null
+
+    private class Release(val code: Long, val name: String, val apkUrl: String, val notes: String)
+
+    private fun currentCode(a: Activity): Long {
+        val info = a.packageManager.getPackageInfo(a.packageName, 0)
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }
+
+    /** Vérification discrète (rien ne s'affiche s'il n'y a rien de neuf ou en cas d'erreur). */
+    fun checkOnLaunch(a: Activity) {
+        val sp = a.getSharedPreferences("iptv", Activity.MODE_PRIVATE)
+        val last = sp.getLong("updateCheckedAt", 0)
+        if (System.currentTimeMillis() - last < CHECK_EVERY) return
+        sp.edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
+        check(a, manual = false)
+    }
+
+    /** Vérification demandée par l'utilisateur (Paramètres). */
+    fun checkNow(a: Activity) = check(a, manual = true)
+
+    private fun check(a: Activity, manual: Boolean) {
+        val current = currentCode(a)
+        executor.execute {
+            val r = runCatching { fetchLatest() }
+            main.post {
+                if (a.isFinishing) return@post
+                val rel = r.getOrNull()
+                when {
+                    rel == null -> if (manual) Toast.makeText(a, "Impossible de vérifier les mises à jour", Toast.LENGTH_LONG).show()
+                    rel.code > current -> propose(a, rel)
+                    manual -> Toast.makeText(a, "iPlayTV est à jour (version 1.0.$current)", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun fetchLatest(): Release? {
+        val o = JSONObject(Http.getText(LATEST))
+        val tag = o.optString("tag_name")                       // « v1.0.18 »
+        val code = tag.substringAfterLast('.').toLongOrNull() ?: return null
+        val assets = o.optJSONArray("assets") ?: return null
+        var url: String? = null
+        for (i in 0 until assets.length()) {
+            val as_ = assets.getJSONObject(i)
+            if (as_.optString("name").endsWith(".apk")) { url = as_.optString("browser_download_url"); break }
+        }
+        return Release(code, tag.removePrefix("v"), url ?: return null, o.optString("body").take(600))
+    }
+
+    private fun propose(a: Activity, r: Release) {
+        AlertDialog.Builder(a)
+            .setTitle("Nouvelle version d'iPlayTV : ${r.name}")
+            .setMessage(if (r.notes.isNotBlank()) r.notes else "Une mise à jour est disponible.")
+            .setPositiveButton("Mettre à jour") { _, _ -> download(a, r) }
+            .setNegativeButton("Plus tard", null)
+            .show()
+    }
+
+    private fun download(a: Activity, r: Release) {
+        val view = a.layoutInflater.inflate(android.R.layout.simple_list_item_2, null)
+        val text = view.findViewById<TextView>(android.R.id.text1)
+        text.text = "Téléchargement de la version ${r.name}…"
+        val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val box = android.widget.LinearLayout(a).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+            addView(text)
+            addView(bar)
+        }
+        val dialog = AlertDialog.Builder(a).setView(box).setCancelable(false).show()
+
+        executor.execute {
+            val dir = File(a.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+            val file = File(dir, "iPlayTV-${r.name}.apk")
+            val result = runCatching {
+                val conn = Http.open(r.apkUrl)
+                try {
+                    val total = conn.contentLengthLong
+                    conn.inputStream.use { input ->
+                        file.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            var done = 0L
+                            var lastPct = -1
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                done += n
+                                if (total > 0) {
+                                    val pct = (done * 100 / total).toInt()
+                                    if (pct != lastPct) { lastPct = pct; main.post { bar.progress = pct } }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            main.post {
+                dialog.dismiss()
+                if (a.isFinishing) return@post
+                if (result.isFailure || file.length() < 100_000) {
+                    Toast.makeText(a, "Échec du téléchargement de la mise à jour", Toast.LENGTH_LONG).show()
+                } else {
+                    install(a, file)
+                }
+            }
+        }
+    }
+
+    private fun install(a: Activity, apk: File) {
+        // Android 8+ : il faut autoriser iPlayTV à installer des applications (une seule fois).
+        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
+            pendingApk = apk
+            AlertDialog.Builder(a)
+                .setTitle("Une autorisation est nécessaire")
+                .setMessage("Pour installer ses mises à jour, iPlayTV doit être autorisée à installer des applications. " +
+                    "Active l'option sur l'écran suivant, puis reviens avec la touche Retour.")
+                .setPositiveButton("Continuer") { _, _ ->
+                    runCatching {
+                        a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + a.packageName)))
+                    }.onFailure {
+                        Toast.makeText(a, "Autorise iPlayTV dans Paramètres > Sécurité > Sources inconnues", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(a, a.packageName + ".updates", apk)
+        a.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    /** À appeler au retour sur l'accueil : reprend l'installation après l'autorisation. */
+    fun resumePendingInstall(a: Activity) {
+        val apk = pendingApk ?: return
+        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) return
+        pendingApk = null
+        if (apk.exists()) install(a, apk)
+    }
+}

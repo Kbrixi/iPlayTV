@@ -69,6 +69,7 @@ class SetupActivity : Activity() {
             finish()
         }
 
+        findViewById<Button>(R.id.btnUpdate).setOnClickListener { Updater.checkNow(this) }
         radioXtream.requestFocus()
     }
 }

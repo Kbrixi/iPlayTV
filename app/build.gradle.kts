@@ -58,6 +58,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.core:core:1.13.1")
     implementation("io.coil-kt:coil:2.6.0")
     // Décodeur FFmpeg : son Dolby (AC3/E-AC3), DTS, TrueHD… que la box ne décode pas toujours.
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
