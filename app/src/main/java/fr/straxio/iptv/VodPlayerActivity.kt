@@ -222,6 +222,15 @@ class VodPlayerActivity : Activity() {
                 playerView.showController()
             }
 
+            // Les commandes s'affichent au démarrage puis disparaissent au bout de 5 s.
+            // (L'affichage automatique de Media3 les laissait visibles en permanence
+            // quand la lecture démarrait en pause ou après la question de reprise.)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (optPanel.visibility == View.VISIBLE || endScreen.visibility == View.VISIBLE) return
+                if (!anyOptionFocused()) playerView.setControllerShowTimeoutMs(5000)
+                playerView.showController()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) error.visibility = View.GONE
                 if (state == Player.STATE_ENDED) {
@@ -288,6 +297,8 @@ class VodPlayerActivity : Activity() {
         playerView.requestFocus()
         playerView.showController()
     }
+
+    private fun anyOptionFocused(): Boolean = findViewById<View>(R.id.vodChips).hasFocus()
 
     private fun playIndex(i: Int) {
         if (i !in urls.indices) return
