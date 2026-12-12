@@ -377,6 +377,7 @@ class MainActivity : Activity() {
         section = s
         for (v in listOf(navTv, navMovies, navSeries, navFav, navRecent, navSearch)) v.isSelected = v == navFor(s)
         val vod = !isLiveSection()
+        if (!vod) Backdrop.hide(findViewById(R.id.backdrop))
         categoryPanel.visibility = if (s == Section.TV || vod) View.VISIBLE else View.GONE
         searchBox.visibility = if (s == Section.SEARCH) View.VISIBLE else View.GONE
         channelList.visibility = if (vod) View.GONE else View.VISIBLE
@@ -1192,6 +1193,7 @@ class MainActivity : Activity() {
             holder.badge.visibility = if (badge.isNullOrBlank()) View.GONE else View.VISIBLE
             holder.placeholder.text = if (poster == null) name else ""
             loadLogo(holder.image, poster)
+            Backdrop.focusZoom(holder.itemView) { Backdrop.show(findViewById(R.id.backdrop), poster) }
             holder.itemView.setOnClickListener {
                 when (val it2 = items.getOrNull(holder.bindingAdapterPosition)) {
                     is Movie -> MovieActivity.open(this@MainActivity, it2)

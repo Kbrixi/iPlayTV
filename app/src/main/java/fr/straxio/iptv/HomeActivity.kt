@@ -393,6 +393,7 @@ class HomeActivity : Activity() {
                 h.initials.text = c.name.take(4).uppercase()
             }
             h.itemView.setOnClickListener { openBrowse("tv", playKey = c.key, fullscreen = true) }
+            Backdrop.focusZoom(h.itemView)
         }
     }
 
@@ -431,6 +432,7 @@ class HomeActivity : Activity() {
             h.badge.visibility = if (badge.isNullOrBlank()) View.GONE else View.VISIBLE
             h.placeholder.text = if (poster == null) name else ""
             if (poster != null) h.image.load(poster) else { h.image.dispose(); h.image.setImageDrawable(null) }
+            Backdrop.focusZoom(h.itemView) { Backdrop.show(findViewById(R.id.backdrop), poster) }
             h.itemView.setOnClickListener {
                 when (val it = items[h.bindingAdapterPosition]) {
                     is Movie -> MovieActivity.open(this@HomeActivity, it)
