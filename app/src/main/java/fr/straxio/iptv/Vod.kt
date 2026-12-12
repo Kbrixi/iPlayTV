@@ -276,11 +276,15 @@ object Vod {
             .sortedWith(compareBy<Series>({ SearchActivity.langRank(it.name, it.category) }, { -it.added }))
             .take(n).toList()
 
-    fun newestMovies(n: Int): List<Movie> =
-        if (movies.any { it.added > 0 }) movies.sortedByDescending { it.added }.take(n) else movies.takeLast(n).reversed()
+    fun newestMovies(n: Int): List<Movie> {
+        val m = Categories.allowedMovies()
+        return if (m.any { it.added > 0 }) m.sortedByDescending { it.added }.take(n) else m.takeLast(n).reversed()
+    }
 
-    fun newestSeries(n: Int): List<Series> =
-        if (series.any { it.added > 0 }) series.sortedByDescending { it.added }.take(n) else series.takeLast(n).reversed()
+    fun newestSeries(n: Int): List<Series> {
+        val l = Categories.allowedSeries()
+        return if (l.any { it.added > 0 }) l.sortedByDescending { it.added }.take(n) else l.takeLast(n).reversed()
+    }
 
     /** À appeler hors du thread principal. */
     fun episodes(prefs: Prefs, s: Series): List<Episode> {

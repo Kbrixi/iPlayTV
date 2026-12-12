@@ -96,6 +96,9 @@ class HomeActivity : Activity() {
             startActivity(Intent(this, SearchActivity::class.java))
         }
         findViewById<View>(R.id.pillSettings).setOnClickListener { openSetup() }
+        findViewById<View>(R.id.pillGuide).setOnClickListener {
+            if (ChannelRepo.loaded) startActivity(Intent(this, GuideActivity::class.java))
+        }
         findViewById<View>(R.id.homeRetry).setOnClickListener { loadChannels() }
         findViewById<View>(R.id.homeSetup).setOnClickListener { openSetup() }
 
@@ -238,7 +241,7 @@ class HomeActivity : Activity() {
     private fun refresh() {
         // Tuile TV : logos des favoris d'abord, puis des premières chaînes.
         val favs = prefs.favorites()
-        val withLogos = ChannelRepo.channels.filter { it.logo != null }
+        val withLogos = Categories.allowedChannels().filter { it.logo != null }
         val tvLogos = (withLogos.filter { favs.contains(it.key) } + withLogos).distinct().take(6).map { it.logo }
         fillMosaic(tileTv, tvLogos, logos = true)
         tileTv.findViewById<TextView>(R.id.tileSubtitle).text =

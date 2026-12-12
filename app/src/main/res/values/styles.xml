@@ -117,4 +117,13 @@
         <item name="android:progressDrawable">@drawable/epg_progress</item>
         <item name="android:indeterminate">false</item>
     </style>
+    <style name="SetupButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/button_bg</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
 </resources>

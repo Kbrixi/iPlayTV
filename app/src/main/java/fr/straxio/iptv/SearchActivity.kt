@@ -106,18 +106,18 @@ class SearchActivity : Activity() {
             var error: String? = null
             try {
                 if (f == Filter.ALL || f == Filter.CHANNELS) {
-                    out.addAll(ChannelRepo.channels.asSequence()
+                    out.addAll(Categories.allowedChannels().asSequence()
                         .filter { normalize(it.name).contains(q) }.take(2000).toList()
                         .sortedBy { langRank(it.name, it.group) }.take(60))
                 }
                 if (f == Filter.ALL || f == Filter.MOVIES) {
                     if (!Vod.moviesLoaded) Vod.loadMovies(prefs)
-                    out.addAll(Vod.movies.asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
+                    out.addAll(Categories.allowedMovies().asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
                         .sortedBy { langRank(it.name, it.category) }.take(120))
                 }
                 if (f == Filter.ALL || f == Filter.SERIES) {
                     if (!Vod.seriesLoaded) Vod.loadSeries(prefs)
-                    out.addAll(Vod.series.asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
+                    out.addAll(Categories.allowedSeries().asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
                         .sortedBy { langRank(it.name, it.category) }.take(120))
                 }
             } catch (t: Throwable) {

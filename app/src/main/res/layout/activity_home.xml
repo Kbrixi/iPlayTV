@@ -62,6 +62,13 @@
                     android:text="RECHERCHE" />
 
                 <TextView
+                    android:id="@+id/pillGuide"
+                    style="@style/Pill"
+                    android:layout_marginEnd="10dp"
+                    android:drawableStart="@drawable/ic_tv_small"
+                    android:text="GUIDE TV" />
+
+                <TextView
                     android:id="@+id/pillSettings"
                     style="@style/Pill"
                     android:layout_marginStart="10dp"

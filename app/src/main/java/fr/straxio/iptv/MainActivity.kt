@@ -328,7 +328,7 @@ class MainActivity : Activity() {
 
     private fun onDataReady() {
         initialized = true
-        val cats = listOf(ALL) + ChannelRepo.groups
+        val cats = listOf(ALL) + Categories.visible(Categories.LIVE, ChannelRepo.groups)
         currentCategory = prefs.lastCategory.takeIf { cats.contains(it) } ?: ALL
 
         // Rubrique demandée par l'accueil.
@@ -394,8 +394,9 @@ class MainActivity : Activity() {
 
         when (s) {
             Section.TV -> {
-                setCategories(listOf(ALL) + ChannelRepo.groups, currentCategory)
-                setList(currentCategory, channelsForCategory(currentCategory), "")
+                setCategories(listOf(ALL) + Categories.visible(Categories.LIVE, ChannelRepo.groups), currentCategory)
+                if (categoryBlocked(currentCategory)) showBlocked(currentCategory)
+                else setList(catLabel(currentCategory), channelsForCategory(currentCategory), "")
             }
             Section.MOVIES, Section.SERIES -> showVod(s)
             Section.FAV -> {
@@ -466,7 +467,8 @@ class MainActivity : Activity() {
             return
         }
         val all = if (movies) ALL_MOVIES else ALL_SERIES
-        val cats = listOf(all) + (if (movies) Vod.movieCategories else Vod.seriesCategories)
+        val cats = listOf(all) + (if (movies) Categories.visible(Categories.MOVIES, Vod.movieCategories)
+            else Categories.visible(Categories.SERIES, Vod.seriesCategories))
         var cat = currentCategoryFor(s)
         if (!cats.contains(cat)) cat = all
         if (movies) movieCategory = cat else seriesCategory = cat
@@ -476,12 +478,13 @@ class MainActivity : Activity() {
 
     private fun showVodCategory(s: Section, cat: String) {
         val movies = s == Section.MOVIES
+        if (categoryBlocked(cat)) { showBlocked(cat); return }
         val items: List<Any> = if (movies) {
-            if (cat == ALL_MOVIES) Vod.movies else Vod.movies.filter { it.category == cat }
+            if (cat == ALL_MOVIES) Categories.allowedMovies() else Vod.movies.filter { it.category == cat }
         } else {
-            if (cat == ALL_SERIES) Vod.series else Vod.series.filter { it.category == cat }
+            if (cat == ALL_SERIES) Categories.allowedSeries() else Vod.series.filter { it.category == cat }
         }
-        listTitle.text = cat
+        listTitle.text = catLabel(cat)
         listCount.text = "${items.size} " + when {
             movies -> if (items.size > 1) "films" else "film"
             else -> if (items.size > 1) "séries" else "série"
@@ -508,7 +511,39 @@ class MainActivity : Activity() {
     }
 
     private fun channelsForCategory(cat: String) =
-        if (cat == ALL) ChannelRepo.channels else ChannelRepo.channels.filter { it.group == cat }
+        if (cat == ALL) Categories.allowedChannels()
+        else if (categoryBlocked(cat)) emptyList()
+        else ChannelRepo.channels.filter { it.group == cat }
+
+    private fun catKind() = when (section) {
+        Section.MOVIES -> Categories.MOVIES
+        Section.SERIES -> Categories.SERIES
+        else -> Categories.LIVE
+    }
+
+    private fun catAll() = when (section) {
+        Section.MOVIES -> Vod.movieCategories
+        Section.SERIES -> Vod.seriesCategories
+        else -> ChannelRepo.groups
+    }
+
+    private fun isAllCat(cat: String) = cat == ALL || cat == ALL_MOVIES || cat == ALL_SERIES
+
+    /** Catégorie protégée par code parental et pas encore déverrouillée. */
+    private fun categoryBlocked(cat: String) =
+        !isAllCat(cat) && !Categories.unlocked && Categories.isLocked(catKind(), cat, catAll())
+
+    private fun catLabel(cat: String) =
+        if (isAllCat(cat)) cat else Categories.label(catKind(), cat) + if (categoryBlocked(cat)) "  🔒" else ""
+
+    private fun showBlocked(cat: String) {
+        listTitle.text = catLabel(cat)
+        listCount.text = ""
+        channelAdapter.items = emptyList(); channelAdapter.notifyDataSetChanged()
+        posterAdapter.items = emptyList(); posterAdapter.notifyDataSetChanged()
+        emptyText.text = "🔒 Catégorie protégée.\nAppuie sur OK pour saisir le code parental."
+        emptyText.visibility = View.VISIBLE
+    }
 
     private fun selectCategory(cat: String) {
         if (section == Section.MOVIES || section == Section.SERIES) {
@@ -521,14 +556,16 @@ class MainActivity : Activity() {
         if (cat == currentCategory && section == Section.TV && channelAdapter.items.isNotEmpty()) return
         currentCategory = cat
         prefs.lastCategory = cat
-        if (section == Section.TV) setList(cat, channelsForCategory(cat), "")
+        if (section == Section.TV) {
+            if (categoryBlocked(cat)) showBlocked(cat) else setList(catLabel(cat), channelsForCategory(cat), "")
+        }
         markSelectedCategory(cat)
     }
 
     private fun markSelectedCategory(cat: String) {
         for (i in 0 until categoryList.childCount) {
             val child = categoryList.getChildAt(i) as? TextView ?: continue
-            child.isSelected = child.text == cat
+            child.isSelected = child.tag == cat
         }
     }
 
@@ -982,12 +1019,22 @@ class MainActivity : Activity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val cat = items[position]
-            holder.text.text = cat
+            holder.text.text = catLabel(cat)
+            holder.text.tag = cat
             holder.text.isSelected = cat == currentCategoryFor(section)
             holder.text.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) items.getOrNull(holder.bindingAdapterPosition)?.let { selectCategory(it) }
             }
             holder.text.setOnClickListener {
+                val c = items.getOrNull(holder.bindingAdapterPosition) ?: return@setOnClickListener
+                if (categoryBlocked(c)) {
+                    Categories.requireUnlock(this@MainActivity) {
+                        categoryAdapter.notifyDataSetChanged()
+                        if (section == Section.MOVIES || section == Section.SERIES) showVodCategory(section, c)
+                        else setList(catLabel(c), channelsForCategory(c), "")
+                    }
+                    return@setOnClickListener
+                }
                 if (section == Section.MOVIES || section == Section.SERIES)
                     posterGrid.post { posterGrid.getChildAt(0)?.requestFocus() }
                 else focusList()

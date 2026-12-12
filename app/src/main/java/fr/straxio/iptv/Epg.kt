@@ -112,7 +112,7 @@ object Epg {
 
     private fun fetch(c: Creds, id: String): List<Program> {
         val url = "${c.server}/player_api.php?username=${enc(c.user)}&password=${enc(c.pass)}" +
-            "&action=get_short_epg&stream_id=$id&limit=4"
+            "&action=get_short_epg&stream_id=$id&limit=10"
         val arr = JSONObject(Http.getText(url)).optJSONArray("epg_listings") ?: return emptyList()
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val out = ArrayList<Program>()

@@ -101,6 +101,17 @@
             android:textColor="@color/text"
             android:textSize="18sp" />
 
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnCategories" style="@style/SetupButton" android:text="Gérer les catégories" />
+            <Button android:id="@+id/btnPin" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Code parental" />
+            <Button android:id="@+id/btnAccount" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Mon abonnement" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/btnUpdate"
             android:layout_width="wrap_content"
