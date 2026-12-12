@@ -103,7 +103,7 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.homeRetry).setOnClickListener { loadChannels() }
         findViewById<View>(R.id.homeSetup).setOnClickListener { openSetup() }
 
-        for (id in listOf(R.id.rowResume, R.id.rowMyList, R.id.rowFav, R.id.rowRecent, R.id.rowMovies, R.id.rowSeries)) {
+        for (id in listOf(R.id.rowResume, R.id.rowMyList, R.id.rowFav, R.id.rowMovies, R.id.rowSeries)) {
             findViewById<RecyclerView>(id).apply {
                 layoutManager = LinearLayoutManager(this@HomeActivity, LinearLayoutManager.HORIZONTAL, false)
                 itemAnimator = null
@@ -272,8 +272,6 @@ class HomeActivity : Activity() {
         // Rangées chaînes.
         val favList = ChannelRepo.channels.filter { favs.contains(it.key) }
         setRow(R.id.rowFavTitle, R.id.rowFav, ChannelRowAdapter(favList))
-        val recents = prefs.recents().mapNotNull { ChannelRepo.byKey[it] }.take(20)
-        setRow(R.id.rowRecentTitle, R.id.rowRecent, ChannelRowAdapter(recents))
 
         refreshVod()
         loadVodInBackground()
@@ -299,6 +297,15 @@ class HomeActivity : Activity() {
             }
         }
         setRow(R.id.rowMyListTitle, R.id.rowMyList, PosterRowAdapter(mine))
+        // Rangée toujours visible : vide, elle explique comment l'alimenter.
+        findViewById<TextView>(R.id.rowMyListTitle).apply {
+            visibility = View.VISIBLE
+            text = when {
+                mine.isNotEmpty() -> "Ma liste"
+                prefs.myList().isNotEmpty() && !(Vod.moviesLoaded && Vod.seriesLoaded) -> "Ma liste · chargement…"
+                else -> "Ma liste · vide : ajoute un film ou une série avec « + MA LISTE » sur sa fiche"
+            }
+        }
 
         if (Vod.moviesLoaded) {
             val newest = Vod.newestMovies(20)

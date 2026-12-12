@@ -219,8 +219,6 @@
             <TextView android:id="@+id/rowFavTitle" style="@style/RowChip" android:text="Tes chaînes favorites" />
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowFav" style="@style/HomeRow" />
 
-            <TextView android:id="@+id/rowRecentTitle" style="@style/RowChip" android:text="Récemment regardées" />
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowRecent" style="@style/HomeRow" />
 
             <TextView android:id="@+id/rowMoviesTitle" style="@style/RowChip" android:text="Nouveaux films" />
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowMovies" style="@style/HomeRow" />
