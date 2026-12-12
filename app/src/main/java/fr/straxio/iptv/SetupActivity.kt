@@ -76,6 +76,7 @@ class SetupActivity : Activity() {
         }
         findViewById<Button>(R.id.btnPin).setOnClickListener { Categories.managePin(this) }
         findViewById<Button>(R.id.btnAccount).setOnClickListener { Account.show(this, prefs) }
+        findViewById<Button>(R.id.btnSync).setOnClickListener { Sync.showSettings(this) }
         radioXtream.requestFocus()
     }
 }

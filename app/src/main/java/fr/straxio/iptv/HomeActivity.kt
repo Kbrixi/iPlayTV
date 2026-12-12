@@ -156,6 +156,8 @@ class HomeActivity : Activity() {
             return
         }
         paintProfile()
+        // Données des autres appareils (favoris, Ma liste, reprises…).
+        Sync.pull { changed -> if (changed && !isFinishing) onProfileChanged() }
         if (!Profiles.chosen && prefs.profiles().size > 1) Profiles.choose(this) { onProfileChanged() }
         else Profiles.chosen = true
         if (!ChannelRepo.loaded) loadChannels() else { refresh(); Updater.checkOnLaunch(this) }

@@ -110,6 +110,7 @@
             <Button android:id="@+id/btnCategories" style="@style/SetupButton" android:text="Gérer les catégories" />
             <Button android:id="@+id/btnPin" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Code parental" />
             <Button android:id="@+id/btnAccount" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Mon abonnement" />
+            <Button android:id="@+id/btnSync" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Synchronisation" />
         </LinearLayout>
 
         <Button
