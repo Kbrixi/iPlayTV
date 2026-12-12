@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  */
 object Sync {
     /** Identifiant public de l'application OAuth GitHub « iPlayTV » (device flow activé). */
-    const val CLIENT_ID = ""
+    const val CLIENT_ID = "Ov23liYy4tv33GMwjB2d"
 
     private const val GIST_DESC = "iPlayTV - synchronisation (ne pas supprimer)"
     private const val FILE = "iplaytv-sync.json"
