@@ -27,19 +27,25 @@ jobs:
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Renommer l'APK
-        run: cp app/build/outputs/apk/release/app-release.apk iPlayTV.apk
+        run: |
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk iPlayTV.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk iPlayTV-arm64.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: iPlayTV-apk
-          path: iPlayTV.apk
+          path: |
+            iPlayTV.apk
+            iPlayTV-arm64.apk
 
       - name: Publier la version
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: iPlayTV 1.0.${{ github.run_number }}
-          files: iPlayTV.apk
+          files: |
+            iPlayTV.apk
+            iPlayTV-arm64.apk
           body: ${{ github.event.head_commit.message }}
           make_latest: true
           target_commitish: ${{ github.sha }}

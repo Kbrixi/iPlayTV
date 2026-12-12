@@ -173,11 +173,24 @@ object Vod {
     private fun Map<String, String>.str(key: String): String? =
         this[key]?.takeIf { it.isNotBlank() && it != "null" }
 
-    /** À appeler hors du thread principal. */
+    /**
+     * À appeler hors du thread principal. Copie locale d'abord (instantané),
+     * puis rafraîchissement en arrière-plan.
+     */
     @Synchronized
     fun loadMovies(prefs: Prefs) {
         if (moviesLoaded) return
         if (prefs.type != Prefs.TYPE_XTREAM) { moviesLoaded = true; return }
+        val cached = Cache.loadMovies(prefs)
+        if (cached != null) {
+            movies = cached.first; movieCategories = cached.second; moviesLoaded = true
+            Thread { runCatching { refreshMovies(prefs) } }.start()
+            return
+        }
+        refreshMovies(prefs)
+    }
+
+    private fun refreshMovies(prefs: Prefs) {
         val (server, b) = base(prefs)
         val (cats, order) = categories("$b&action=get_vod_categories")
         val out = ArrayList<Movie>()
@@ -201,17 +214,29 @@ object Vod {
             }
         }
         out.trimToSize()
-        movies = out
         val used = out.mapTo(HashSet()) { it.category }
-        movieCategories = (order + used).distinct().filter { it in used }
+        val cats2 = (order + used).distinct().filter { it in used }
+        movies = out
+        movieCategories = cats2
         moviesLoaded = true
+        Cache.saveMovies(prefs, out, cats2)
     }
 
-    /** À appeler hors du thread principal. */
+    /** À appeler hors du thread principal. Même principe que [loadMovies]. */
     @Synchronized
     fun loadSeries(prefs: Prefs) {
         if (seriesLoaded) return
         if (prefs.type != Prefs.TYPE_XTREAM) { seriesLoaded = true; return }
+        val cached = Cache.loadSeries(prefs)
+        if (cached != null) {
+            series = cached.first; seriesCategories = cached.second; seriesLoaded = true
+            Thread { runCatching { refreshSeries(prefs) } }.start()
+            return
+        }
+        refreshSeries(prefs)
+    }
+
+    private fun refreshSeries(prefs: Prefs) {
         val (_, b) = base(prefs)
         val (cats, order) = categories("$b&action=get_series_categories")
         val out = ArrayList<Series>()
@@ -232,10 +257,12 @@ object Vod {
             }
         }
         out.trimToSize()
-        series = out
         val used = out.mapTo(HashSet()) { it.category }
-        seriesCategories = (order + used).distinct().filter { it in used }
+        val cats2 = (order + used).distinct().filter { it in used }
+        series = out
+        seriesCategories = cats2
         seriesLoaded = true
+        Cache.saveSeries(prefs, out, cats2)
     }
 
     /** Films de la même catégorie (genre), versions françaises d'abord, les plus récents en tête. */

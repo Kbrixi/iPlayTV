@@ -190,6 +190,22 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.homeLoadingButtons).visibility = View.GONE
         loadingText.text = "Chargement des chaînes…"
         executor.execute {
+            // 1. Copie locale : l'accueil s'affiche tout de suite.
+            if (ChannelRepo.loadCached(prefs)) {
+                main.post {
+                    if (isFinishing) return@post
+                    loading.visibility = View.GONE
+                    refresh()
+                    Updater.checkOnLaunch(this)
+                }
+                // 2. Mise à jour depuis le fournisseur, sans bloquer l'écran.
+                val ok = runCatching { ChannelRepo.load(prefs) }.isSuccess
+                main.post {
+                    loadingNow = false
+                    if (ok && !isFinishing) refresh()
+                }
+                return@execute
+            }
             val err = runCatching { ChannelRepo.load(prefs) }.exceptionOrNull()
             main.post {
                 loadingNow = false

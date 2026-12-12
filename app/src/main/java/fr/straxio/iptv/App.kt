@@ -12,6 +12,7 @@ import java.io.StringWriter
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        instance = this
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
@@ -24,6 +25,7 @@ class App : Application() {
     }
 
     companion object {
+        lateinit var instance: App
         fun crashFile(app: Application) = File(app.filesDir, "last_crash.txt")
     }
 }

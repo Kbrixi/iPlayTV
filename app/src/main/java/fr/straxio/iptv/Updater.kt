@@ -67,8 +67,14 @@ object Updater {
         val tag = o.optString("tag_name")                       // « v1.0.18 »
         val code = tag.substringAfterLast('.').toLongOrNull() ?: return null
         val assets = o.optJSONArray("assets") ?: return null
+        // APK 32 bits si l'appareil sait les exécuter (cas de la Formuler), sinon 64 bits.
+        val wanted = if (Build.SUPPORTED_32_BIT_ABIS.isNotEmpty()) "iPlayTV.apk" else "iPlayTV-arm64.apk"
         var url: String? = null
         for (i in 0 until assets.length()) {
+            val as_ = assets.getJSONObject(i)
+            if (as_.optString("name") == wanted) { url = as_.optString("browser_download_url"); break }
+        }
+        if (url == null) for (i in 0 until assets.length()) {
             val as_ = assets.getJSONObject(i)
             if (as_.optString("name").endsWith(".apk")) { url = as_.optString("browser_download_url"); break }
         }

@@ -182,7 +182,28 @@ object ChannelRepo {
         Epg.clear()
     }
 
-    /** À appeler hors du thread principal. */
+    /**
+     * Charge la copie locale enregistrée au dernier lancement (quasi instantané).
+     * Retourne false s'il n'y en a pas. À appeler hors du thread principal.
+     */
+    fun loadCached(prefs: Prefs): Boolean {
+        val list = Cache.loadChannels(prefs) ?: return false
+        if (prefs.type == Prefs.TYPE_M3U) {
+            Cache.loadMovies(prefs)?.let { Vod.movies = it.first; Vod.movieCategories = it.second; Vod.moviesLoaded = true }
+            Cache.loadSeries(prefs)?.let { Vod.series = it.first; Vod.seriesCategories = it.second; Vod.seriesLoaded = true }
+        }
+        apply(list)
+        return true
+    }
+
+    private fun apply(list: List<Channel>) {
+        channels = list
+        groups = list.map { it.group }.distinct()
+        byKey = list.associateBy { it.key }
+        loaded = true
+    }
+
+    /** Téléchargement complet depuis le fournisseur. À appeler hors du thread principal. */
     fun load(prefs: Prefs) {
         val list = when (prefs.type) {
             Prefs.TYPE_XTREAM -> Xtream.load(prefs.server, prefs.user, prefs.pass)
@@ -195,10 +216,12 @@ object ChannelRepo {
             else -> throw IOException("Aucune source configurée")
         }
         if (list.isEmpty() && !Vod.hasM3uContent()) throw IOException("La liste ne contient aucune chaîne")
-        channels = list
-        groups = list.map { it.group }.distinct()
-        byKey = list.associateBy { it.key }
-        loaded = true
+        apply(list)
+        Cache.saveChannels(prefs, list)
+        if (prefs.type == Prefs.TYPE_M3U) {
+            Cache.saveMovies(prefs, Vod.movies, Vod.movieCategories)
+            Cache.saveSeries(prefs, Vod.series, Vod.seriesCategories)
+        }
     }
 }
 
