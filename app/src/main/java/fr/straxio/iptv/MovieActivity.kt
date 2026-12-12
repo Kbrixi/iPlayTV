@@ -50,6 +50,11 @@ class MovieActivity : Activity() {
             VodPlayerActivity.start(this, movie, startMs = 0L)
         }
         findViewById<View>(R.id.movieTrailer).setOnClickListener { openTrailer() }
+        val myList = findViewById<TextView>(R.id.movieMyList)
+        val key = "m:" + m.url
+        fun paintMyList() { myList.text = if (prefs.inMyList(key)) "✓  DANS MA LISTE" else "+  MA LISTE" }
+        paintMyList()
+        myList.setOnClickListener { prefs.toggleMyList(key); paintMyList() }
 
         // Films du même genre
         val reco = Vod.similarMovies(m.category, m.url, 15)

@@ -37,6 +37,9 @@ import coil.dispose
 import coil.load
 import java.text.Normalizer
 import java.util.concurrent.Executors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
@@ -642,6 +645,7 @@ class MainActivity : Activity() {
     }
 
     private fun startMedia() {
+        pausedAt = 0L
         val p = player ?: return
         val ch = playing ?: return
         val item = if (attempt == 0) {
@@ -916,6 +920,39 @@ class MainActivity : Activity() {
         list.post { list.findViewHolderForAdapterPosition(sel)?.itemView?.requestFocus() }
     }
 
+    // ---------------- Pause du direct ----------------
+
+    private var pausedAt = 0L
+
+    /** Lecture/Pause en direct : à la reprise, on repart du moment de la pause grâce au replay. */
+    private fun togglePause() {
+        val p = player ?: return
+        val ch = playing ?: return
+        if (pausedAt == 0L) {
+            p.pause()
+            pausedAt = System.currentTimeMillis()
+            showInfoBar(hints = false)
+            infoDetail.text = "⏸  En pause depuis " + SimpleDateFormat("HH:mm", Locale.FRENCH).format(Date(pausedAt)) +
+                if (ch.archive) "  ·  Lecture pour reprendre là où tu étais" else "  ·  Lecture pour revenir au direct"
+            main.removeCallbacks(hideInfo)
+            return
+        }
+        val since = pausedAt
+        pausedAt = 0L
+        main.postDelayed(hideInfo, 1500)
+        if (System.currentTimeMillis() - since < 20_000) { p.play(); return }
+        val start = since - 60_000
+        val urls = Epg.catchupUrls(prefs, ch, Program("Différé", null, start, start + 4 * 3_600_000L))
+        if (urls == null) {
+            Toast.makeText(this, "Pas de replay sur cette chaîne : reprise en direct", Toast.LENGTH_SHORT).show()
+            startMedia()
+            return
+        }
+        p.pause()
+        VodPlayerActivity.startCatchup(this, urls, "${ch.name} · en différé",
+            "Reprise depuis " + SimpleDateFormat("HH:mm", Locale.FRENCH).format(Date(since)) + " · Retour pour revenir au direct", ch.logo)
+    }
+
     private fun restartFromBeginning(ch: Channel, p: Program, urls: List<String>) {
         player?.pause()
         VodPlayerActivity.startCatchup(this, urls, "${ch.name} · ${p.title}",
@@ -949,7 +986,8 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_UP,
             KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MENU,
-            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY
         ) || code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9
         if (!handled) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return true
@@ -960,6 +998,9 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_LEFT -> showMiniList()
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MENU -> showLanguagePanel()
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> restartShortcut()
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePause()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (pausedAt == 0L) togglePause()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (pausedAt != 0L) togglePause()
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 if (digits.length < 5) digits += (code - KeyEvent.KEYCODE_0).toString()
                 infoName.text = digits

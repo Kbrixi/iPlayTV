@@ -96,6 +96,7 @@ class HomeActivity : Activity() {
             startActivity(Intent(this, SearchActivity::class.java))
         }
         findViewById<View>(R.id.pillSettings).setOnClickListener { openSetup() }
+        findViewById<View>(R.id.pillProfile).setOnClickListener { Profiles.choose(this) { onProfileChanged() } }
         findViewById<View>(R.id.pillGuide).setOnClickListener {
             if (ChannelRepo.loaded) startActivity(Intent(this, GuideActivity::class.java))
         }
@@ -154,7 +155,21 @@ class HomeActivity : Activity() {
             openSetup()
             return
         }
+        paintProfile()
+        if (!Profiles.chosen && prefs.profiles().size > 1) Profiles.choose(this) { onProfileChanged() }
+        else Profiles.chosen = true
         if (!ChannelRepo.loaded) loadChannels() else { refresh(); Updater.checkOnLaunch(this) }
+    }
+
+    private fun paintProfile() {
+        findViewById<TextView>(R.id.pillProfile).text = "👤  " + prefs.currentProfile().name.uppercase()
+    }
+
+    private fun onProfileChanged() {
+        Categories.unlocked = false
+        paintProfile()
+        liveChannel = null
+        if (ChannelRepo.loaded) refresh()
     }
 
     override fun onStop() {
@@ -272,6 +287,18 @@ class HomeActivity : Activity() {
     private fun refreshVod() {
         val resume = prefs.resumeList()
         setRow(R.id.rowResumeTitle, R.id.rowResume, PosterRowAdapter(resume))
+
+        // Ma liste : films et séries ajoutés depuis leur fiche.
+        val moviesByUrl = if (Vod.moviesLoaded) Vod.movies.associateBy { it.url } else emptyMap()
+        val seriesById = if (Vod.seriesLoaded) Vod.series.associateBy { it.id } else emptyMap()
+        val mine: List<Any> = prefs.myList().mapNotNull {
+            when {
+                it.startsWith("m:") -> moviesByUrl[it.substring(2)]
+                it.startsWith("s:") -> seriesById[it.substring(2)]
+                else -> null
+            }
+        }
+        setRow(R.id.rowMyListTitle, R.id.rowMyList, PosterRowAdapter(mine))
 
         if (Vod.moviesLoaded) {
             val newest = Vod.newestMovies(20)

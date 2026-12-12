@@ -50,6 +50,12 @@
                         android:layout_marginTop="4dp"
                         android:textColor="@color/accent"
                         android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/seriesMyList"
+                        style="@style/Pill"
+                        android:layout_marginTop="8dp"
+                        android:text="+  MA LISTE" />
                 </LinearLayout>
             </LinearLayout>
 

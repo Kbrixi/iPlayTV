@@ -48,6 +48,11 @@ class SeriesActivity : Activity() {
             listOfNotNull(s.category, s.rating?.let { "★ $it" }).joinToString("  ·  ")
         findViewById<TextView>(R.id.seriesPlot).text = s.plot ?: ""
         s.poster?.let { findViewById<ImageView>(R.id.seriesPoster).load(it) }
+        val myList = findViewById<TextView>(R.id.seriesMyList)
+        val key = "s:" + s.id
+        fun paintMyList() { myList.text = if (prefs.inMyList(key)) "✓  DANS MA LISTE" else "+  MA LISTE" }
+        paintMyList()
+        myList.setOnClickListener { prefs.toggleMyList(key); paintMyList() }
 
         seasonList = findViewById(R.id.seasonList)
         episodeList = findViewById(R.id.episodeList)

@@ -96,6 +96,7 @@
 
                         <TextView android:id="@+id/moviePlay" style="@style/Pill" android:background="@drawable/pill_orange_bg" android:text="▶  LECTURE" />
                         <TextView android:id="@+id/movieRestart" style="@style/Pill" android:layout_marginStart="12dp" android:text="DEPUIS LE DÉBUT" android:visibility="gone" />
+                        <TextView android:id="@+id/movieMyList" style="@style/Pill" android:layout_marginStart="12dp" android:text="+  MA LISTE" />
                         <TextView android:id="@+id/movieTrailer" style="@style/Pill" android:layout_marginStart="12dp" android:text="BANDE-ANNONCE" android:visibility="gone" />
                     </LinearLayout>
 

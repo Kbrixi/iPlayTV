@@ -62,6 +62,12 @@
                     android:text="RECHERCHE" />
 
                 <TextView
+                    android:id="@+id/pillProfile"
+                    style="@style/Pill"
+                    android:layout_marginEnd="10dp"
+                    android:text="PROFIL" />
+
+                <TextView
                     android:id="@+id/pillGuide"
                     style="@style/Pill"
                     android:layout_marginEnd="10dp"
@@ -191,6 +197,9 @@
             <!-- Rangées -->
             <TextView android:id="@+id/rowResumeTitle" style="@style/RowChip" android:text="Reprendre la lecture" />
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowResume" style="@style/HomeRow" />
+
+            <TextView android:id="@+id/rowMyListTitle" style="@style/RowChip" android:text="Ma liste" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowMyList" style="@style/HomeRow" />
 
             <TextView android:id="@+id/rowFavTitle" style="@style/RowChip" android:text="Tes chaînes favorites" />
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/rowFav" style="@style/HomeRow" />

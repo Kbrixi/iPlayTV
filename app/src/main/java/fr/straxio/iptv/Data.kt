@@ -41,6 +41,73 @@ data class ResumeEntry(
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("iptv", Context.MODE_PRIVATE)
 
+    // ---------- Profils ----------
+    // Le profil principal (id vide) garde les anciennes clés ; les autres sont préfixés.
+
+    /** Identifiant du profil actif ("" = profil principal). */
+    var profileId: String
+        get() = sp.getString("profile", "") ?: ""
+        set(v) = sp.edit().putString("profile", v).apply()
+
+    private fun k(name: String): String {
+        val id = profileId
+        return if (id.isEmpty()) name else "p:$id:$name"
+    }
+
+    data class Profile(val id: String, val name: String)
+
+    fun profiles(): List<Profile> {
+        val arr = runCatching { JSONArray(sp.getString("profiles", "[]")) }.getOrDefault(JSONArray())
+        val others = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Profile(it.optString("id"), it.optString("name")) }
+        }.filter { it.id.isNotEmpty() }
+        return listOf(Profile("", sp.getString("mainProfileName", null) ?: "Principal")) + others
+    }
+
+    fun currentProfile(): Profile = profiles().firstOrNull { it.id == profileId } ?: profiles().first()
+
+    private fun saveProfiles(list: List<Profile>) {
+        val arr = JSONArray()
+        list.filter { it.id.isNotEmpty() }.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name)) }
+        sp.edit().putString("profiles", arr.toString()).apply()
+    }
+
+    fun addProfile(name: String): Profile {
+        val p = Profile(System.currentTimeMillis().toString(36), name.trim())
+        saveProfiles(profiles() + p)
+        return p
+    }
+
+    fun renameProfile(id: String, name: String) {
+        if (id.isEmpty()) { sp.edit().putString("mainProfileName", name.trim()).apply(); return }
+        saveProfiles(profiles().map { if (it.id == id) it.copy(name = name.trim()) else it })
+    }
+
+    /** Supprime un profil secondaire et toutes ses données. */
+    fun deleteProfile(id: String) {
+        if (id.isEmpty()) return
+        saveProfiles(profiles().filter { it.id != id })
+        val e = sp.edit()
+        sp.all.keys.filter { it.startsWith("p:$id:") }.forEach { e.remove(it) }
+        if (profileId == id) e.putString("profile", "")
+        e.apply()
+    }
+
+    // ---------- Ma liste (films et séries) ----------
+
+    /** Clés « m:url » (film) ou « s:id » (série), la plus récente en premier. */
+    fun myList(): List<String> = (sp.getString(k("myList"), "") ?: "").split('\n').filter { it.isNotBlank() }
+
+    fun inMyList(key: String) = myList().contains(key)
+
+    /** Ajoute ou retire ; retourne true si l'élément est maintenant dans la liste. */
+    fun toggleMyList(key: String): Boolean {
+        val l = myList().toMutableList()
+        val added = if (l.remove(key)) false else { l.add(0, key); true }
+        sp.edit().putString(k("myList"), l.take(200).joinToString("\n")).apply()
+        return added
+    }
+
     var type: String
         get() = sp.getString("type", "") ?: ""
         set(v) = sp.edit().putString("type", v).apply()
@@ -57,8 +124,8 @@ class Prefs(context: Context) {
         get() = sp.getString("m3u", "") ?: ""
         set(v) = sp.edit().putString("m3u", v).apply()
     var lastCategory: String
-        get() = sp.getString("lastCategory", "") ?: ""
-        set(v) = sp.edit().putString("lastCategory", v).apply()
+        get() = sp.getString(k("lastCategory"), "") ?: ""
+        set(v) = sp.edit().putString(k("lastCategory"), v).apply()
 
     val isConfigured: Boolean
         get() = when (type) {
@@ -67,16 +134,16 @@ class Prefs(context: Context) {
             else -> false
         }
 
-    fun favorites(): Set<String> = sp.getStringSet("favs", emptySet()) ?: emptySet()
+    fun favorites(): Set<String> = sp.getStringSet(k("favs"), emptySet()) ?: emptySet()
 
     fun isFavorite(c: Channel) = favorites().contains(c.key)
 
     var lastChannel: String
-        get() = sp.getString("lastChannel", "") ?: ""
-        set(v) = sp.edit().putString("lastChannel", v).apply()
+        get() = sp.getString(k("lastChannel"), "") ?: ""
+        set(v) = sp.edit().putString(k("lastChannel"), v).apply()
 
     /** Position de reprise d'un film ou d'un épisode (0 si rien à reprendre). */
-    fun resumePosition(url: String): Long = sp.getLong("pos:" + url.hashCode(), 0L)
+    fun resumePosition(url: String): Long = sp.getLong(k("pos:" + url.hashCode()), 0L)
 
     fun saveResumePosition(
         url: String, position: Long, duration: Long,
@@ -85,11 +152,11 @@ class Prefs(context: Context) {
     ) {
         val keep = position > 30_000 && (duration <= 0 || position < duration - 120_000)
         val e = sp.edit()
-        if (keep) e.putLong("pos:" + url.hashCode(), position) else e.remove("pos:" + url.hashCode())
-        if (keep && duration > 0) e.putLong("dur:" + url.hashCode(), duration) else e.remove("dur:" + url.hashCode())
+        if (keep) e.putLong(k("pos:" + url.hashCode()), position) else e.remove(k("pos:" + url.hashCode()))
+        if (keep && duration > 0) e.putLong(k("dur:" + url.hashCode()), duration) else e.remove(k("dur:" + url.hashCode()))
         // Arrivé au générique de fin : l'épisode ou le film compte comme vu.
         if (duration > 0 && position >= duration - 120_000) {
-            e.putStringSet("watched", watchedSet() + url.hashCode().toString())
+            e.putStringSet(k("watched"), watchedSet() + url.hashCode().toString())
         }
         // Liste « Reprendre la lecture » de l'accueil.
         val list = resumeList().filter { it.url != url }.toMutableList()
@@ -100,12 +167,12 @@ class Prefs(context: Context) {
                 .put("subtitle", it.subtitle).put("pos", it.position).put("dur", it.duration)
                 .put("seriesId", it.seriesId ?: "").put("category", it.category ?: ""))
         }
-        e.putString("resumeList", arr.toString())
+        e.putString(k("resumeList"), arr.toString())
         e.apply()
     }
 
     fun resumeList(): List<ResumeEntry> = runCatching {
-        val arr = JSONArray(sp.getString("resumeList", "[]"))
+        val arr = JSONArray(sp.getString(k("resumeList"), "[]"))
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             ResumeEntry(o.getString("url"), o.optString("title"), o.optString("poster").ifBlank { null },
@@ -116,36 +183,36 @@ class Prefs(context: Context) {
 
     /** Langue audio préférée (code ISO), choisie dans le lecteur. */
     var audioLanguage: String?
-        get() = sp.getString("audioLang", null)
-        set(v) = sp.edit().putString("audioLang", v).apply()
+        get() = sp.getString(k("audioLang"), null)
+        set(v) = sp.edit().putString(k("audioLang"), v).apply()
 
     /** Sous-titres préférés : code de langue, ou null pour les désactiver. */
     var subtitleLanguage: String?
-        get() = sp.getString("subLang", null)
-        set(v) = sp.edit().putString("subLang", v).apply()
+        get() = sp.getString(k("subLang"), null)
+        set(v) = sp.edit().putString(k("subLang"), v).apply()
 
-    private fun watchedSet(): Set<String> = sp.getStringSet("watched", emptySet()) ?: emptySet()
+    private fun watchedSet(): Set<String> = sp.getStringSet(k("watched"), emptySet()) ?: emptySet()
 
     fun isWatched(url: String) = watchedSet().contains(url.hashCode().toString())
 
     fun setWatched(url: String, watched: Boolean) {
         val k = url.hashCode().toString()
-        val e = sp.edit().putStringSet("watched", if (watched) watchedSet() + k else watchedSet() - k)
-        if (watched) e.remove("pos:" + url.hashCode()).remove("dur:" + url.hashCode())
+        val e = sp.edit().putStringSet(k("watched"), if (watched) watchedSet() + k else watchedSet() - k)
+        if (watched) e.remove(k("pos:" + url.hashCode())).remove(k("dur:" + url.hashCode()))
         e.apply()
     }
 
     /** Durée connue d'un épisode entamé (0 si inconnue). */
-    fun resumeDuration(url: String): Long = sp.getLong("dur:" + url.hashCode(), 0L)
+    fun resumeDuration(url: String): Long = sp.getLong(k("dur:" + url.hashCode()), 0L)
 
     fun recents(): List<String> =
-        (sp.getString("recents", "") ?: "").split('\n').filter { it.isNotBlank() }
+        (sp.getString(k("recents"), "") ?: "").split('\n').filter { it.isNotBlank() }
 
     fun addRecent(c: Channel) {
         val list = recents().toMutableList()
         list.remove(c.key)
         list.add(0, c.key)
-        sp.edit().putString("recents", list.take(30).joinToString("\n")).apply()
+        sp.edit().putString(k("recents"), list.take(30).joinToString("\n")).apply()
         lastChannel = c.key
     }
 
@@ -154,7 +221,7 @@ class Prefs(context: Context) {
         val set = favorites().toMutableSet()
         val key = c.key
         val added = if (set.contains(key)) { set.remove(key); false } else { set.add(key); true }
-        sp.edit().putStringSet("favs", set).apply()
+        sp.edit().putStringSet(k("favs"), set).apply()
         return added
     }
 
