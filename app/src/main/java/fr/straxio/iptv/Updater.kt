@@ -27,7 +27,7 @@ object Updater {
     private val main = Handler(Looper.getMainLooper())
     private var pendingApk: File? = null
 
-    private class Release(val code: Long, val name: String, val apkUrl: String, val notes: String)
+    private class Release(val code: Long, val name: String, val apkUrl: String, val notes: String, val size: Long = 0)
 
     private fun currentCode(a: Activity): Long {
         val info = a.packageManager.getPackageInfo(a.packageName, 0)
@@ -70,18 +70,19 @@ object Updater {
         // APK 32 bits si l'appareil sait les exécuter (cas de la Formuler), sinon 64 bits.
         val wanted = if (Build.SUPPORTED_32_BIT_ABIS.isNotEmpty()) "iPlayTV.apk" else "iPlayTV-arm64.apk"
         var url: String? = null
+        var size = 0L
         for (i in 0 until assets.length()) {
             val as_ = assets.getJSONObject(i)
-            if (as_.optString("name") == wanted) { url = as_.optString("browser_download_url"); break }
+            if (as_.optString("name") == wanted) { url = as_.optString("browser_download_url"); size = as_.optLong("size"); break }
         }
         if (url == null) for (i in 0 until assets.length()) {
             val as_ = assets.getJSONObject(i)
-            if (as_.optString("name").endsWith(".apk")) { url = as_.optString("browser_download_url"); break }
+            if (as_.optString("name").endsWith(".apk")) { url = as_.optString("browser_download_url"); size = as_.optLong("size"); break }
         }
         val notes = o.optString("body").lines()
             .filter { !it.startsWith("Co-Authored-By") && !it.startsWith("Claude-Session") }
             .joinToString("\n").trim().take(600)
-        return Release(code, tag.removePrefix("v"), url ?: return null, notes)
+        return Release(code, tag.removePrefix("v"), url ?: return null, notes, size)
     }
 
     private fun propose(a: Activity, r: Release) {
@@ -112,7 +113,12 @@ object Updater {
         executor.execute {
             val dir = File(a.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
             val file = File(dir, "iPlayTV-${r.name}.apk")
-            val result = runCatching {
+            // Jusqu'à 3 essais : un téléchargement coupé donne un fichier incomplet, que la box refuse
+            // ensuite avec « Application non installée ».
+            var result: Result<Unit> = Result.failure(IllegalStateException())
+            for (attempt in 1..3) {
+            if (attempt > 1) main.post { text.text = "Téléchargement interrompu, nouvel essai ($attempt/3)…"; bar.progress = 0 }
+            result = runCatching {
                 val conn = Http.open(r.apkUrl)
                 try {
                     val total = conn.contentLengthLong
@@ -136,13 +142,28 @@ object Updater {
                 } finally {
                     conn.disconnect()
                 }
+                val expected = if (r.size > 0) r.size else 0L
+                if (expected > 0 && file.length() != expected)
+                    throw java.io.IOException("fichier incomplet (${file.length()} / $expected octets)")
+                // L'APK doit être lisible et plus récent que la version installée.
+                val info = a.packageManager.getPackageArchiveInfo(file.path, 0)
+                    ?: throw java.io.IOException("fichier illisible")
+                if (info.packageName != a.packageName) throw java.io.IOException("mauvais fichier")
             }
+            if (result.isSuccess) break
+            }
+            val freeMb = a.cacheDir.usableSpace / 1_048_576
             main.post {
                 dialog.dismiss()
                 if (a.isFinishing) return@post
-                if (result.isFailure || file.length() < 100_000) {
-                    Toast.makeText(a, "Échec du téléchargement de la mise à jour", Toast.LENGTH_LONG).show()
+                if (result.isFailure) {
+                    AlertDialog.Builder(a)
+                        .setTitle("Mise à jour impossible")
+                        .setMessage("Le téléchargement a échoué : ${result.exceptionOrNull()?.message ?: "erreur réseau"}.\n\n" +
+                            "Espace libre sur la box : $freeMb Mo.\n\nRéessaie plus tard, ou installe la version manuellement avec Downloader : tinyurl.com/2b2keoxk")
+                        .setPositiveButton("OK", null).show()
                 } else {
+                    if (freeMb < 80) Toast.makeText(a, "Attention : il reste seulement $freeMb Mo sur la box, l'installation peut échouer", Toast.LENGTH_LONG).show()
                     install(a, file)
                 }
             }
