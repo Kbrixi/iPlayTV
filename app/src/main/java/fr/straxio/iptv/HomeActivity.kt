@@ -103,7 +103,7 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.homeRetry).setOnClickListener { loadChannels() }
         findViewById<View>(R.id.homeSetup).setOnClickListener { openSetup() }
 
-        for (id in listOf(R.id.rowResume, R.id.rowFav, R.id.rowRecent, R.id.rowMovies, R.id.rowSeries)) {
+        for (id in listOf(R.id.rowResume, R.id.rowMyList, R.id.rowFav, R.id.rowRecent, R.id.rowMovies, R.id.rowSeries)) {
             findViewById<RecyclerView>(id).apply {
                 layoutManager = LinearLayoutManager(this@HomeActivity, LinearLayoutManager.HORIZONTAL, false)
                 itemAnimator = null
