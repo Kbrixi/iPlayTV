@@ -132,21 +132,32 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         main.post(tick)
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-        player = ExoPlayer.Builder(this, Players.renderers(this))
-            .setTrackSelector(Players.trackSelector(this))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
-            .build().also {
-                it.volume = 0f // aperçu muet, comme le mini-lecteur de Wavvy
-                livePlayer.player = it
-            }
+    }
+
+    /**
+     * L'aperçu du direct n'existe que pendant que l'accueil est au premier plan : il est libéré
+     * AVANT que l'écran suivant ne démarre sa chaîne, pour ne jamais ouvrir deux connexions à la
+     * fois chez le fournisseur (beaucoup d'abonnements n'en autorisent qu'une).
+     */
+    private fun startPreviewPlayer() {
+        if (player != null) return
+        player = Players.livePlayer(this, preview = true).also {
+            it.volume = 0f // aperçu muet, comme le mini-lecteur de Wavvy
+            livePlayer.player = it
+        }
         startLivePreview()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        player?.release()
+        player = null
+        livePlayer.player = null
     }
 
     override fun onResume() {
         super.onResume()
+        startPreviewPlayer()
         showLastCrash()
         Updater.resumePendingInstall(this)
         if (!prefs.isConfigured) {
@@ -177,8 +188,6 @@ class HomeActivity : Activity() {
     override fun onStop() {
         super.onStop()
         main.removeCallbacks(tick)
-        player?.release()
-        player = null
     }
 
     override fun onDestroy() {

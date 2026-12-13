@@ -262,14 +262,11 @@ class MainActivity : Activity() {
 
     // ---------------- Cycle de vie ----------------
 
-    override fun onStart() {
-        super.onStart()
-        createPlayer()
-        if (playing != null && isLiveSection()) startMedia()
-    }
-
     override fun onResume() {
         super.onResume()
+        // Le lecteur ne vit qu'au premier plan (voir onPause) : une seule connexion à la fois.
+        createPlayer()
+        if (playing != null && isLiveSection()) startMedia()
         if (!prefs.isConfigured) {
             if (setupOpenedAutomatically) { finish(); return }
             setupOpenedAutomatically = true
@@ -286,8 +283,9 @@ class MainActivity : Activity() {
         if (section == Section.MOVIES) posterAdapter.notifyItemRangeChanged(0, posterAdapter.itemCount)
     }
 
-    override fun onStop() {
-        super.onStop()
+    override fun onPause() {
+        super.onPause()
+        main.removeCallbacks(stallWatch)
         player?.release()
         player = null
     }
@@ -594,28 +592,26 @@ class MainActivity : Activity() {
 
     private fun createPlayer() {
         if (player != null) return
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(20000)
-        val p = ExoPlayer.Builder(this, Players.renderers(this))
-            .setTrackSelector(Players.trackSelector(this))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
-            .build()
+        val p = Players.livePlayer(this)
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (attempt == 0) {
-                    attempt = 1
-                    startMedia()
-                } else {
-                    errorText.text = "Lecture impossible\n(${error.errorCodeName})"
-                    errorText.visibility = View.VISIBLE
+                // Flux HLS trop en retard sur le direct : on revient simplement au direct.
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    p.seekToDefaultPosition(); p.prepare(); return
                 }
+                retryOrFail(error.errorCodeName)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) errorText.visibility = View.GONE
+                main.removeCallbacks(stallWatch)
+                when (state) {
+                    Player.STATE_READY -> { errorText.visibility = View.GONE; stableSince = System.currentTimeMillis() }
+                    // Image figée : si la chaîne ne repart pas d'elle-même, on se reconnecte.
+                    Player.STATE_BUFFERING -> main.postDelayed(stallWatch, STALL_MS)
+                    // Un direct ne « finit » pas : fin de flux = coupure côté serveur.
+                    Player.STATE_ENDED -> if (playing != null) retryOrFail("fin de flux")
+                    else -> {}
+                }
             }
         })
         playerView.player = p
@@ -645,11 +641,40 @@ class MainActivity : Activity() {
         if (fullscreen) showInfoBar()
     }
 
+    // ---------------- Reprise automatique ----------------
+
+    private var stableSince = 0L
+    private val stallWatch = Runnable {
+        val p = player
+        if (p != null && playing != null && p.playbackState == Player.STATE_BUFFERING && p.playWhenReady) {
+            retryOrFail("chaîne bloquée")
+        }
+    }
+
+    /**
+     * Reconnexion progressive : 1er essai au même format, puis en HLS, puis encore en alternant,
+     * avec une courte attente. Un flux resté stable plus d'une minute remet le compteur à zéro.
+     */
+    private fun retryOrFail(reason: String) {
+        if (playing == null) return
+        if (stableSince > 0 && System.currentTimeMillis() - stableSince > 60_000) attempt = 0
+        stableSince = 0
+        if (attempt >= 4) {
+            errorText.text = "Lecture impossible\n($reason)"
+            errorText.visibility = View.VISIBLE
+            return
+        }
+        attempt++
+        errorText.text = "Reconnexion…"
+        errorText.visibility = View.VISIBLE
+        main.postDelayed({ if (playing != null) startMedia() }, if (attempt <= 1) 300L else 1500L)
+    }
+
     private fun startMedia() {
         pausedAt = 0L
         val p = player ?: return
         val ch = playing ?: return
-        val item = if (attempt == 0) {
+        val item = if (attempt % 2 == 0) {
             val b = MediaItem.Builder().setUri(ch.url)
             if (ch.url.contains(".m3u8", ignoreCase = true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
             b.build()
@@ -1204,6 +1229,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val STALL_MS = 12_000L
         const val EXTRA_SECTION = "section"
         const val EXTRA_PLAY = "play"
         const val EXTRA_FULLSCREEN = "fullscreen"
