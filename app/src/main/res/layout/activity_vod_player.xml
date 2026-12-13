@@ -73,6 +73,16 @@
         android:text="ÉPISODE SUIVANT ▶"
         android:visibility="gone" />
 
+    <TextView
+        android:id="@+id/skipIntro"
+        style="@style/Pill"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="40dp"
+        android:layout_marginBottom="110dp"
+        android:background="@drawable/pill_bg"
+        android:text="PASSER LE GÉNÉRIQUE ⏭"
+        android:visibility="gone" />
+
     <!-- Indication d'avance / retour rapide -->
     <TextView
         android:id="@+id/seekHint"

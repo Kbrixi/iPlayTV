@@ -72,6 +72,12 @@ class VodPlayerActivity : Activity() {
     private var category: String? = null
     private var fromSeries = false
     private var index = 0
+    private lateinit var skipIntro: TextView
+    /** Génériques et résumé de l'épisode en cours (TheIntroDB), null tant qu'inconnus. */
+    private var segments: List<Intros.Segment>? = null
+    private var segmentsFor = -1
+    private var currentSegment: Intros.Segment? = null
+    private val segExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var resumeMs = -1L
     private var askResume = true
     private var noResume = false
@@ -124,6 +130,7 @@ class VodPlayerActivity : Activity() {
         error = findViewById(R.id.vodError)
         seekHint = findViewById(R.id.seekHint)
         skipToNext = findViewById(R.id.skipToNext)
+        skipIntro = findViewById(R.id.skipIntro)
         optPanel = findViewById(R.id.optPanel)
         optPanelTitle = findViewById(R.id.optPanelTitle)
         optPanelList = findViewById(R.id.optPanelList)
@@ -173,6 +180,11 @@ class VodPlayerActivity : Activity() {
         optNext.setOnClickListener { playIndex(index + 1) }
         optSeries.setOnClickListener { backToSeries() }
         skipToNext.setOnClickListener { playIndex(index + 1) }
+        skipIntro.setOnClickListener {
+            val s = currentSegment ?: return@setOnClickListener
+            player?.seekTo(s.endMs)
+            skipIntro.visibility = View.GONE
+        }
         // Tant qu'une option a le focus, les commandes restent affichées.
         for (id in listOf(R.id.optAudio, R.id.optSubs, R.id.optFormat, R.id.optSpeed, R.id.optSleep,
             R.id.optPrev, R.id.optNext, R.id.optSeries)) {
@@ -273,6 +285,9 @@ class VodPlayerActivity : Activity() {
         hideEndScreen()
         error.visibility = View.GONE
         skipToNext.visibility = View.GONE
+        skipIntro.visibility = View.GONE
+        segments = null
+        segmentsFor = -1
         val saved = prefs.resumePosition(urls[index])
         p.setMediaItem(MediaItem.Builder().setUri(urls[index]).setMediaId(urls[index]).build(), startMs.coerceAtLeast(0))
         p.prepare()
@@ -333,13 +348,47 @@ class VodPlayerActivity : Activity() {
     private fun updateSkipButton() {
         val p = player ?: return
         val d = p.duration
-        val left = d - p.currentPosition
-        val show = hasNext && d > 0 && left in 1..150_000 && endScreen.visibility != View.VISIBLE
+        val pos = p.currentPosition
+        val left = d - pos
+        loadSegments(d)
+        updateIntroButton(pos)
+        // Générique de fin connu : le bouton apparaît à son début, sinon 2 min 30 avant la fin.
+        val credits = segments?.lastOrNull { it.kind == "credits" && it.startMs > d / 2 }
+        val inCredits = if (credits != null) pos >= credits.startMs else left in 1..150_000
+        val show = hasNext && d > 0 && left > 0 && inCredits && endScreen.visibility != View.VISIBLE
         if (show && skipToNext.visibility != View.VISIBLE) {
             skipToNext.visibility = View.VISIBLE
             if (!playerView.isControllerFullyVisible) skipToNext.requestFocus()
         } else if (!show && skipToNext.visibility == View.VISIBLE) {
             skipToNext.visibility = View.GONE
+        }
+    }
+
+    /** Récupère une fois par épisode les moments des génériques. */
+    private fun loadSegments(durationMs: Long) {
+        if (!isSeries || segmentsFor == index || durationMs <= 0) return
+        segmentsFor = index
+        val i = index
+        val sid = seriesId ?: return
+        val ep = Intros.parse(subtitles.getOrNull(i)) ?: return
+        segExecutor.execute {
+            val tmdb = Vod.seriesTmdb(prefs, sid)
+            val list = if (tmdb == null) emptyList() else Intros.fetch(tmdb, ep.first, ep.second, durationMs)
+            main.post { if (index == i) segments = list }
+        }
+    }
+
+    private fun updateIntroButton(pos: Long) {
+        val seg = segments?.firstOrNull { it.kind != "credits" && pos >= it.startMs && pos < it.endMs - 2000 }
+        currentSegment = seg
+        if (seg != null && endScreen.visibility != View.VISIBLE) {
+            skipIntro.text = if (seg.kind == "recap") "PASSER LE RÉSUMÉ ⏭" else "PASSER LE GÉNÉRIQUE ⏭"
+            if (skipIntro.visibility != View.VISIBLE) {
+                skipIntro.visibility = View.VISIBLE
+                if (!playerView.isControllerFullyVisible) skipIntro.requestFocus()
+            }
+        } else if (skipIntro.visibility == View.VISIBLE) {
+            skipIntro.visibility = View.GONE
         }
     }
 
@@ -355,6 +404,7 @@ class VodPlayerActivity : Activity() {
     private fun showEndScreen() {
         playerView.hideController()
         skipToNext.visibility = View.GONE
+        skipIntro.visibility = View.GONE
         optPanel.visibility = View.GONE
         endScreen.visibility = View.VISIBLE
         findViewById<TextView>(R.id.endTitle).text = if (isSeries) "Fin de l'épisode" else "Fin du film"

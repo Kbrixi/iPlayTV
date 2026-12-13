@@ -61,6 +61,25 @@ object Vod {
     var seriesLoaded = false
 
     private val episodeCache = HashMap<String, List<Episode>>()
+    private val tmdbCache = HashMap<String, String>()
+
+    /** Identifiant TMDB d'une série (fourni par get_series_info), ou null. À appeler hors du thread principal. */
+    fun seriesTmdb(prefs: Prefs, seriesId: String): String? {
+        synchronized(tmdbCache) { tmdbCache[seriesId]?.let { return it.ifEmpty { null } } }
+        if (prefs.type == Prefs.TYPE_M3U) return null
+        val id = runCatching {
+            val (_, b) = base(prefs)
+            readTmdb(JSONObject(Http.getText("$b&action=get_series_info&series_id=${enc(seriesId)}")))
+        }.getOrNull()
+        synchronized(tmdbCache) { tmdbCache[seriesId] = id ?: "" }
+        return id
+    }
+
+    private fun readTmdb(json: JSONObject): String? {
+        val info = json.optJSONObject("info") ?: return null
+        val v = info.optString("tmdb").ifBlank { info.optString("tmdb_id") }.trim()
+        return v.takeIf { it.isNotEmpty() && it != "0" && it.all { c -> c.isDigit() } }
+    }
     private val movieInfoCache = HashMap<String, MovieInfo>()
 
     fun invalidate() {
@@ -292,6 +311,7 @@ object Vod {
         episodeCache[s.id]?.let { return it }
         val (server, b) = base(prefs)
         val json = JSONObject(Http.getText("$b&action=get_series_info&series_id=${enc(s.id)}"))
+        synchronized(tmdbCache) { tmdbCache[s.id] = readTmdb(json) ?: "" }
         val out = ArrayList<Episode>()
         fun addEpisode(o: JSONObject, seasonHint: Int) {
             val id = o.optString("id")
