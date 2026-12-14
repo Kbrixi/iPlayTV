@@ -93,6 +93,13 @@ class Prefs(context: Context) {
         e.apply()
     }
 
+    // ---------- Mémoire tampon du direct (propre à chaque appareil) ----------
+
+    /** 0 = normale, 1 = grande (par défaut), 2 = très grande. */
+    var liveBuffer: Int
+        get() = sp.getInt("liveBuffer", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("liveBuffer", v.coerceIn(0, 2)).apply()
+
     // ---------- Ma liste (films et séries) ----------
 
     /** Clés « m:url » (film) ou « s:id » (série), la plus récente en premier. */

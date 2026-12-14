@@ -18,11 +18,27 @@ import java.util.Locale
 object Players {
     /**
      * Lecteur pour les chaînes en direct.
-     * - Mémoire tampon adaptée au direct : démarrage après 2 s, mais 5 s de réserve après une
-     *   coupure (au lieu de 50 s visées par défaut, qui retardent la reprise sans aider en direct).
+     * - Mémoire tampon réglable (Options de la chaîne), « Grande » par défaut.
      * - Flux MPEG-TS : détection des images clés plus tolérante, pour démarrer plus vite.
      */
+    val BUFFER_NAMES = listOf("Normale", "Grande", "Très grande")
+
+    /**
+     * Réglages de mémoire tampon : (attente au démarrage, attente après une coupure, réserve visée).
+     * Un direct arrive au rythme réel : la seule réserve possible est celle qu'on laisse se former
+     * en attendant un peu avant de lancer l'image. Attendre plus longtemps = moins de coupures.
+     */
+    private val BUFFERS = listOf(
+        Triple(2_500, 5_000, 30_000),
+        Triple(6_000, 10_000, 60_000),
+        Triple(12_000, 20_000, 120_000)
+    )
+
+    /** Durée au-delà de laquelle une mise en mémoire tampon est considérée comme un blocage. */
+    fun stallMs(ctx: Context): Long = BUFFERS[Prefs(ctx).liveBuffer].second + 12_000L
+
     fun livePlayer(ctx: Context, preview: Boolean = false): ExoPlayer {
+        val (start, rebuffer, target) = if (preview) Triple(2_000, 5_000, 15_000) else BUFFERS[Prefs(ctx).liveBuffer]
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
@@ -34,10 +50,10 @@ object Players {
                 or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         val load = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs */ if (preview) 8_000 else 15_000,
-                /* maxBufferMs */ if (preview) 15_000 else 40_000,
-                /* bufferForPlaybackMs */ 2_000,
-                /* bufferForPlaybackAfterRebufferMs */ 5_000
+                /* minBufferMs */ target,
+                /* maxBufferMs */ target,
+                /* bufferForPlaybackMs */ start,
+                /* bufferForPlaybackAfterRebufferMs */ rebuffer
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()

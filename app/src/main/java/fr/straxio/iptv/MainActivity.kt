@@ -607,7 +607,11 @@ class MainActivity : Activity() {
                 when (state) {
                     Player.STATE_READY -> { errorText.visibility = View.GONE; stableSince = System.currentTimeMillis() }
                     // Image figée : si la chaîne ne repart pas d'elle-même, on se reconnecte.
-                    Player.STATE_BUFFERING -> main.postDelayed(stallWatch, STALL_MS)
+                    Player.STATE_BUFFERING -> if (p.playWhenReady && stableSince > 0) rebuffers++
+                    else -> {}
+                }
+                when (state) {
+                    Player.STATE_BUFFERING -> main.postDelayed(stallWatch, Players.stallMs(this@MainActivity))
                     // Un direct ne « finit » pas : fin de flux = coupure côté serveur.
                     Player.STATE_ENDED -> if (playing != null) retryOrFail("fin de flux")
                     else -> {}
@@ -627,6 +631,7 @@ class MainActivity : Activity() {
         playing = ch
         prefs.addRecent(ch)
         attempt = 0
+        rebuffers = 0
         errorText.visibility = View.GONE
         playerFrame.visibility = View.VISIBLE
         syncPlayerFrame()
@@ -644,6 +649,8 @@ class MainActivity : Activity() {
     // ---------------- Reprise automatique ----------------
 
     private var stableSince = 0L
+    /** Coupures depuis le début de la chaîne (affichées dans Options de la chaîne). */
+    private var rebuffers = 0
     private val stallWatch = Runnable {
         val p = player
         if (p != null && playing != null && p.playbackState == Player.STATE_BUFFERING && p.playWhenReady) {
@@ -898,15 +905,10 @@ class MainActivity : Activity() {
                 restartFromBeginning(ch!!, cur, catchup)
             } else LangRow("Retour au début indisponible sur cette chaîne", false, null)
         }
-        if (catchup == null && audio.size <= 1 && subs.isEmpty()) {
-            Toast.makeText(this,
-                if (audio.isEmpty()) "Aucune piste audio détectée" else "Une seule langue et aucun sous-titre sur cette chaîne",
-                Toast.LENGTH_SHORT).show()
-            return
-        }
         val rows = ArrayList<LangRow>()
         rows += restartRows
         rows += LangRow("AUDIO", false, null)
+        if (audio.isEmpty()) rows += LangRow("Aucune piste audio détectée", false, null)
         rows += audio
         rows += LangRow("SOUS-TITRES", false, null)
         if (subs.isEmpty()) {
@@ -919,6 +921,23 @@ class MainActivity : Activity() {
                 prefs.subtitleLanguage = null
             }
             rows += subs
+        }
+        // Mémoire tampon : plus grande = démarrage un peu plus lent mais moins de coupures.
+        val reserve = ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0) / 1000)
+        rows += LangRow("MÉMOIRE TAMPON  ·  réserve $reserve s  ·  $rebuffers coupure${if (rebuffers > 1) "s" else ""}", false, null)
+        Players.BUFFER_NAMES.forEachIndexed { i, name ->
+            val hint = when (i) { 0 -> "démarrage rapide"; 1 -> "conseillée"; else -> "connexion instable" }
+            rows += LangRow("$name  ($hint)", prefs.liveBuffer == i) {
+                if (prefs.liveBuffer != i) {
+                    prefs.liveBuffer = i
+                    // Nouveau lecteur avec les nouveaux réglages, sur la même chaîne.
+                    main.removeCallbacks(stallWatch)
+                    player?.release(); player = null
+                    createPlayer()
+                    attempt = 0; rebuffers = 0
+                    startMedia()
+                }
+            }
         }
 
         val list = findViewById<RecyclerView>(R.id.langList)
@@ -1229,7 +1248,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val STALL_MS = 12_000L
         const val EXTRA_SECTION = "section"
         const val EXTRA_PLAY = "play"
         const val EXTRA_FULLSCREEN = "fullscreen"
