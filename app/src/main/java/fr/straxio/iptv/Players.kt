@@ -57,10 +57,19 @@ object Players {
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
+        // En direct, attendre ne sert à rien : une erreur HTTP (504, 403…) fait basculer tout de suite
+        // sur l'autre format au lieu de réessayer pendant 15 s sur un flux que le serveur refuse.
+        val errors = object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(1) {
+            override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val e = info.exception
+                if (e is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) return androidx.media3.common.C.TIME_UNSET
+                return if (info.errorCount <= 1) 800L else androidx.media3.common.C.TIME_UNSET
+            }
+        }
         return ExoPlayer.Builder(ctx, renderers(ctx))
             .setTrackSelector(trackSelector(ctx))
             .setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors).setLoadErrorHandlingPolicy(errors))
             .build()
     }
 

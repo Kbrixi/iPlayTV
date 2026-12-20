@@ -606,7 +606,10 @@ class MainActivity : Activity() {
             override fun onPlaybackStateChanged(state: Int) {
                 main.removeCallbacks(stallWatch)
                 when (state) {
-                    Player.STATE_READY -> { errorText.visibility = View.GONE; stableSince = System.currentTimeMillis() }
+                    Player.STATE_READY -> {
+                        errorText.visibility = View.GONE; stableSince = System.currentTimeMillis()
+                        playing?.let { workingFormat[it.key] = currentIsHls }
+                    }
                     // Image figée : si la chaîne ne repart pas d'elle-même, on se reconnecte.
                     Player.STATE_BUFFERING -> if (p.playWhenReady && stableSince > 0) rebuffers++
                     else -> {}
@@ -650,6 +653,9 @@ class MainActivity : Activity() {
     // ---------------- Reprise automatique ----------------
 
     private var stableSince = 0L
+    private var currentIsHls = false
+    /** Chaîne → true si elle marche en HLS, false en MPEG-TS (mémorisé pendant la session). */
+    private val workingFormat = HashMap<String, Boolean>()
     /** Coupures depuis le début de la chaîne (affichées dans Options de la chaîne). */
     private var rebuffers = 0
     private val stallWatch = Runnable {
@@ -686,8 +692,10 @@ class MainActivity : Activity() {
         // permet une vraie réserve. MPEG-TS arrive au rythme réel : la moindre lenteur coupe l'image.
         // Les essais suivants alternent entre les deux formats.
         val hls = Diagnostics.hlsUrl(ch.url)
-        val preferHls = prefs.liveFormat == 0
+        // Format qui a marché pour cette chaîne pendant la session, sinon le réglage.
+        val preferHls = workingFormat[ch.key] ?: (prefs.liveFormat == 0)
         val useHls = hls != null && (if (attempt % 2 == 0) preferHls else !preferHls)
+        currentIsHls = useHls
         val item = if (useHls) MediaItem.Builder().setUri(hls).setMimeType(MimeTypes.APPLICATION_M3U8).build()
             else MediaItem.Builder().setUri(Diagnostics.tsUrl(ch.url)).build()
         PlayerLog.reset(item.localConfiguration?.uri?.toString() ?: "")

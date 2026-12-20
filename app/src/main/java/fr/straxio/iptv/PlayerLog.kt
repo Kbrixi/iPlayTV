@@ -39,7 +39,7 @@ object PlayerLog {
 
     fun reset(newUrl: String) {
         url = newUrl; dropped = 0; underruns = 0; bytes = 0; bytesSince = System.currentTimeMillis()
-        add("▶ " + newUrl.substringAfterLast('/').take(40))
+        add("▶ " + newUrl.substringAfterLast('/').take(40) + if (newUrl.contains(".m3u8")) " (HLS)" else " (MPEG-TS)")
     }
 
     private fun Format.describe(): String = listOfNotNull(
@@ -91,6 +91,7 @@ object PlayerLog {
     /** Débit moyen reçu depuis le début de la chaîne. */
     private fun rate(): String {
         val s = (System.currentTimeMillis() - bytesSince) / 1000.0
+        if (bytes == 0L && bandwidth > 0) return String.format("≈%.1f Mb/s", bandwidth / 1e6)
         return if (s < 1 || bytes == 0L) "?" else String.format("%.1f Mb/s", bytes * 8 / s / 1e6)
     }
 
