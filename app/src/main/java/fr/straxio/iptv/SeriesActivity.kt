@@ -81,19 +81,17 @@ class SeriesActivity : Activity() {
         episodeList.itemAnimator = null
 
         // Même série dans d'autres langues ou catégories.
-        // Versions et séries similaires calculées en arrière-plan (catalogue de plusieurs milliers de titres).
+        findViewById<TextView>(R.id.seriesVersions).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                Versions.open(this@SeriesActivity, s, { Versions.series(s) }, { Versions.label(it.category, it.name) }) { v -> start(this@SeriesActivity, v); finish() }
+            }
+        }
+        // Séries similaires calculées en arrière-plan (catalogue de plusieurs milliers de titres).
         Thread {
-            val versions = runCatching { Versions.series(s) }.getOrDefault(listOf(s))
             val similar = runCatching { Vod.similarSeries(s.category, s.id, 15) }.getOrDefault(emptyList())
             main.post {
                 if (isFinishing) return@post
-                if (versions.size > 1) findViewById<TextView>(R.id.seriesVersions).apply {
-                    text = "VERSIONS (${versions.size})"
-                    visibility = View.VISIBLE
-                    setOnClickListener {
-                        Versions.choose(this@SeriesActivity, versions, s, { Versions.label(it.category, it.name) }) { v -> start(this@SeriesActivity, v); finish() }
-                    }
-                }
                 if (similar.isNotEmpty()) {
                     findViewById<View>(R.id.similarHeader).visibility = View.VISIBLE
                     val rv = findViewById<RecyclerView>(R.id.similarList)

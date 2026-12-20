@@ -73,7 +73,7 @@ object Versions {
         val y = year(m.name, m.year)
         val hidden = Categories.hidden(Categories.MOVIES)
         return (movieIndex()[k] ?: listOf(m)).filter {
-            it.category !in hidden && (y == null || year(it.name, it.year).let { yy -> yy == null || yy == y })
+            it.category !in hidden && (y == null || year(it.name, it.year).let { yy -> yy == null || kotlin.math.abs(yy.toInt() - y.toInt()) <= 1 })
         }.sortedBy { rank(language(it.category, it.name)) }
     }
 
@@ -85,6 +85,23 @@ object Versions {
 
     fun label(category: String, name: String) =
         "${language(category, name)}  ·  ${Categories.label(Categories.MOVIES, category)}  ·  $name"
+
+    /**
+     * Bouton « Versions » : la recherche (des milliers de titres) se fait en arrière-plan à la
+     * demande, avec une fenêtre d'attente, puis la liste s'affiche.
+     */
+    fun <T> open(a: Activity, current: T, find: () -> List<T>, text: (T) -> String, onPick: (T) -> Unit) {
+        val wait = android.app.ProgressDialog(a).apply { setMessage("Recherche des autres versions…"); setCancelable(true); show() }
+        Thread {
+            val list = runCatching { find() }.getOrDefault(listOf(current))
+            a.runOnUiThread {
+                runCatching { wait.dismiss() }
+                if (a.isFinishing) return@runOnUiThread
+                if (list.size < 2) android.widget.Toast.makeText(a, "Une seule version disponible pour ce titre", android.widget.Toast.LENGTH_SHORT).show()
+                else choose(a, list, current, text, onPick)
+            }
+        }.apply { priority = Thread.NORM_PRIORITY }.start()
+    }
 
     fun <T> choose(a: Activity, items: List<T>, current: T, text: (T) -> String, onPick: (T) -> Unit) {
         val labels = items.map { (if (it == current) "●  " else "     ") + text(it) }.toTypedArray()

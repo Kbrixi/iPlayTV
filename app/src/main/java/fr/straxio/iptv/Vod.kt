@@ -216,7 +216,7 @@ object Vod {
         val cached = Cache.loadMovies(prefs)
         if (cached != null) {
             movies = cached.first; movieCategories = cached.second; moviesLoaded = true
-            Thread { Versions.warmUp(); runCatching { refreshMovies(prefs) }; Versions.warmUp() }.start()
+            Thread { runCatching { refreshMovies(prefs) } }.start()
             return
         }
         refreshMovies(prefs)
@@ -262,7 +262,7 @@ object Vod {
         val cached = Cache.loadSeries(prefs)
         if (cached != null) {
             series = cached.first; seriesCategories = cached.second; seriesLoaded = true
-            Thread { Versions.warmUp(); runCatching { refreshSeries(prefs) }; Versions.warmUp() }.start()
+            Thread { runCatching { refreshSeries(prefs) } }.start()
             return
         }
         refreshSeries(prefs)

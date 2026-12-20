@@ -56,7 +56,15 @@ class TrailerBackground(private val container: FrameLayout, private val onStatus
         w.settings.mediaPlaybackRequiresUserGesture = false
         w.settings.domStorageEnabled = true
         w.webChromeClient = WebChromeClient()
-        w.webViewClient = WebViewClient()
+        w.webViewClient = object : WebViewClient() {
+            // Si le moteur web de la box s'arrête (mémoire), on abandonne la bande-annonce au lieu
+            // de laisser Android fermer toute l'appli.
+            @android.annotation.TargetApi(26)
+            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                main.post { web = null; runCatching { container.removeView(view) }; runCatching { view?.destroy() } }
+                return true
+            }
+        }
         // Lecteur agrandi et centré pour remplir l'écran sans bandes noires ; les signaux du lecteur
         // (lecture, erreur) servent à ne montrer la vidéo qu'une fois qu'elle tourne vraiment.
         val html = """
@@ -67,7 +75,7 @@ class TrailerBackground(private val container: FrameLayout, private val onStatus
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:'$id',playerVars:{autoplay:1,mute:1,controls:0,loop:1,playlist:'$id',modestbranding:1,rel:0,iv_load_policy:3,playsinline:1,disablekb:1,fs:0,origin:'https://straxio.fr'},
-events:{onReady:function(e){document.title='ready';e.target.mute();e.target.playVideo();},onStateChange:function(e){if(e.data==1){document.title='playing';}},onError:function(e){document.title='error:'+e.data;}}});}
+events:{onReady:function(e){document.title='ready';e.target.mute();try{e.target.setPlaybackQuality('medium');}catch(x){}e.target.playVideo();},onStateChange:function(e){if(e.data==1){document.title='playing';}},onError:function(e){document.title='error:'+e.data;}}});}
 setTimeout(function(){if(document.title!='playing')document.title='timeout:'+document.title;},15000);
 </script></body></html>"""
         w.webChromeClient = object : WebChromeClient() {
