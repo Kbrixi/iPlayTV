@@ -57,14 +57,20 @@ class MovieActivity : Activity() {
         myList.setOnClickListener { prefs.toggleMyList(key); paintMyList() }
 
         // Même film dans d'autres langues ou catégories.
-        val versions = runCatching { Versions.movies(m) }.getOrDefault(listOf(m))
-        if (versions.size > 1) findViewById<TextView>(R.id.movieVersions).apply {
-            text = "VERSIONS (${versions.size})"
-            visibility = View.VISIBLE
-            setOnClickListener {
-                Versions.choose(this@MovieActivity, versions, m, { Versions.label(it.category, it.name) }) { v -> open(this@MovieActivity, v); finish() }
+        // Recherche faite en arrière-plan : le bouton apparaît quand elle est prête.
+        Thread {
+            val versions = runCatching { Versions.movies(m) }.getOrDefault(listOf(m))
+            main.post {
+                if (isFinishing || versions.size < 2) return@post
+                findViewById<TextView>(R.id.movieVersions).apply {
+                    text = "VERSIONS (${versions.size})"
+                    visibility = View.VISIBLE
+                    setOnClickListener {
+                        Versions.choose(this@MovieActivity, versions, m, { Versions.label(it.category, it.name) }) { v -> open(this@MovieActivity, v); finish() }
+                    }
+                }
             }
-        }
+        }.start()
 
         // Films du même genre
         val reco = Vod.similarMovies(m.category, m.url, 15)

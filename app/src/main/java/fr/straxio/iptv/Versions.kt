@@ -46,18 +46,22 @@ object Versions {
     private fun rank(lang: String) = order.indexOf(lang).let { if (it < 0) order.size else it }
 
     // Index titre réduit → films, recalculé seulement quand le catalogue change.
-    private var movieIndexFor: List<Movie>? = null
-    private var movieIndex: Map<String, List<Movie>> = emptyMap()
-    private var seriesIndexFor: List<Series>? = null
-    private var seriesIndex: Map<String, List<Series>> = emptyMap()
+    @Volatile private var movieIndexFor: List<Movie>? = null
+    @Volatile private var movieIndex: Map<String, List<Movie>> = emptyMap()
+    @Volatile private var seriesIndexFor: List<Series>? = null
+    @Volatile private var seriesIndex: Map<String, List<Series>> = emptyMap()
 
-    @Synchronized private fun movieIndex(): Map<String, List<Movie>> {
-        if (movieIndexFor !== Vod.movies) { movieIndex = Vod.movies.groupBy { key(it.name) }; movieIndexFor = Vod.movies }
+    // Calcul long (des milliers de titres) : uniquement en arrière-plan, jamais sous verrou,
+    // pour ne jamais figer l'écran.
+    private fun movieIndex(): Map<String, List<Movie>> {
+        val src = Vod.movies
+        if (movieIndexFor !== src) { val idx = src.groupBy { key(it.name) }; movieIndex = idx; movieIndexFor = src }
         return movieIndex
     }
 
-    @Synchronized private fun seriesIndex(): Map<String, List<Series>> {
-        if (seriesIndexFor !== Vod.series) { seriesIndex = Vod.series.groupBy { key(it.name) }; seriesIndexFor = Vod.series }
+    private fun seriesIndex(): Map<String, List<Series>> {
+        val src = Vod.series
+        if (seriesIndexFor !== src) { val idx = src.groupBy { key(it.name) }; seriesIndex = idx; seriesIndexFor = src }
         return seriesIndex
     }
 
