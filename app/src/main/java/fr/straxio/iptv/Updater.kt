@@ -63,7 +63,7 @@ object Updater {
     }
 
     private fun fetchLatest(): Release? {
-        val o = JSONObject(Http.getText(LATEST))
+        val o = JSONObject(SafeNet.getText(LATEST))
         val tag = o.optString("tag_name")                       // « v1.0.18 »
         val code = tag.substringAfterLast('.').toLongOrNull() ?: return null
         val assets = o.optJSONArray("assets") ?: return null
@@ -119,10 +119,10 @@ object Updater {
             for (attempt in 1..3) {
             if (attempt > 1) main.post { text.text = "Téléchargement interrompu, nouvel essai ($attempt/3)…"; bar.progress = 0 }
             result = runCatching {
-                val conn = Http.open(r.apkUrl)
+                val resp = SafeNet.get(r.apkUrl)
                 try {
-                    val total = conn.contentLengthLong
-                    conn.inputStream.use { input ->
+                    val total = resp.body?.contentLength() ?: -1L
+                    (resp.body ?: throw java.io.IOException("réponse vide")).byteStream().use { input ->
                         file.outputStream().use { out ->
                             val buf = ByteArray(64 * 1024)
                             var done = 0L
@@ -140,7 +140,7 @@ object Updater {
                         }
                     }
                 } finally {
-                    conn.disconnect()
+                    resp.close()
                 }
                 val expected = if (r.size > 0) r.size else 0L
                 if (expected > 0 && file.length() != expected)
