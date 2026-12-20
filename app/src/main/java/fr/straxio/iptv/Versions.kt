@@ -2,23 +2,50 @@ package fr.straxio.iptv
 
 import android.app.Activity
 import android.app.AlertDialog
-import java.text.Normalizer
 
 /**
  * « Choisir une version » façon Wavvy : le même film (ou la même série) présent dans plusieurs
  * catégories du fournisseur — VF, VOSTFR, anglais, 4K… — regroupé par titre et année.
  */
 object Versions {
-    private val prefix = Regex("""^\s*(\[[^\]]*]|\([^)]*\)|[A-Z]{2,7}(\s*[|:\-–]\s*|\s+))+""")
-    private val tags = Regex("""(?i)[\[(]?\b(4k|uhd|fhd|hd|sd|hevc|h265|multi|vostfr|vost|vf|vff|vfq|truefrench|french|fr|en|eng|de|it|es|ar)\b[\])]?""")
     private val yearRe = Regex("""\b(19|20)\d{2}\b""")
 
-    /** Titre réduit à l'essentiel pour comparer : sans préfixe de langue, balises, année ni accents. */
+    /** Mots ignorés pour comparer les titres : langues, qualités, balises. */
+    private val DROP = hashSetOf(
+        "fr", "fra", "fre", "french", "truefrench", "vf", "vff", "vfq", "vostfr", "vost", "vo", "multi", "sub", "subs",
+        "en", "eng", "english", "uk", "us", "usa", "de", "ger", "it", "ita", "es", "esp", "ar", "ara", "tr", "tur",
+        "pt", "por", "br", "nl", "pl", "ru", "in", "hi", "ex", "yu", "al", "af", "ma", "dz", "tn", "kr", "jp",
+        "4k", "uhd", "fhd", "hd", "sd", "hevc", "h265", "x265", "h264", "x264", "hdr", "dolby", "atmos", "vod", "srs"
+    )
+
+    private fun fold(c: Char): Char = when (c) {
+        'à', 'â', 'ä', 'á', 'ã', 'å' -> 'a'; 'ç' -> 'c'; 'è', 'é', 'ê', 'ë' -> 'e'
+        'ì', 'í', 'î', 'ï', 'ı' -> 'i'; 'ñ' -> 'n'; 'ò', 'ó', 'ô', 'ö', 'õ', 'ø' -> 'o'
+        'ù', 'ú', 'û', 'ü' -> 'u'; 'ý', 'ÿ' -> 'y'; 'ş' -> 's'; 'ğ' -> 'g'; 'œ' -> 'o'; 'æ' -> 'a'
+        else -> c
+    }
+
+    /**
+     * Titre réduit à l'essentiel pour comparer : mots en minuscules sans accents, sans langue,
+     * qualité ni année. Écrit sans expressions régulières pour rester rapide sur des dizaines de
+     * milliers de titres.
+     */
     fun key(name: String): String {
-        var s = name.replace(prefix, "")
-        s = s.replace(yearRe, " ").replace(tags, " ")
-        s = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
-        return s.replace(Regex("[^a-z0-9]+"), " ").trim()
+        val out = StringBuilder(name.length)
+        val word = StringBuilder()
+        fun flush() {
+            if (word.isEmpty()) return
+            val w = word.toString()
+            val isYear = w.length == 4 && (w.startsWith("19") || w.startsWith("20")) && w.all { it in '0'..'9' }
+            if (!isYear && w !in DROP) { if (out.isNotEmpty()) out.append(' '); out.append(w) }
+            word.setLength(0)
+        }
+        for (ch in name) {
+            val c = fold(ch.lowercaseChar())
+            if (c in 'a'..'z' || c in '0'..'9') word.append(c) else flush()
+        }
+        flush()
+        return out.toString()
     }
 
     private fun year(name: String, y: String?) = y?.takeIf { it.length >= 4 }?.take(4) ?: yearRe.find(name)?.value

@@ -77,10 +77,6 @@ class SetupActivity : Activity() {
         findViewById<Button>(R.id.btnPin).setOnClickListener { Categories.managePin(this) }
         findViewById<Button>(R.id.btnAccount).setOnClickListener { Account.show(this, prefs) }
         findViewById<Button>(R.id.btnSync).setOnClickListener { Sync.showSettings(this) }
-        val trailerBtn = findViewById<Button>(R.id.btnTrailer)
-        fun paintTrailer() { trailerBtn.text = "Bande-annonce en fond : " + if (TrailerBackground.enabled()) "oui" else "non" }
-        paintTrailer()
-        trailerBtn.setOnClickListener { TrailerBackground.setEnabled(!TrailerBackground.enabled()); paintTrailer() }
         radioXtream.requestFocus()
     }
 }

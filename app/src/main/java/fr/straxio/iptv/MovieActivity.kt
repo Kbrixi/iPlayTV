@@ -27,7 +27,6 @@ class MovieActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var movie: Movie
     private var trailer: String? = null
-    private lateinit var trailerBg: TrailerBackground
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,9 +36,6 @@ class MovieActivity : Activity() {
         val m = Vod.movies.firstOrNull { it.url == url }
         if (m == null) { finish(); return }
         movie = m
-        trailerBg = TrailerBackground(findViewById(R.id.trailerBox)) { msg ->
-            if (!isFinishing) android.widget.Toast.makeText(this@MovieActivity, "Bande-annonce : $msg", android.widget.Toast.LENGTH_LONG).show()
-        }
 
         findViewById<TextView>(R.id.movieTitle).text = m.name
         showMeta(null)
@@ -92,7 +88,6 @@ class MovieActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!::movie.isInitialized) return
-        trailerBg.resume()
         // Bouton « Reprendre » si le film a été commencé.
         val pos = prefs.resumePosition(movie.url)
         val play = findViewById<TextView>(R.id.moviePlay)
@@ -106,14 +101,8 @@ class MovieActivity : Activity() {
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-        if (::trailerBg.isInitialized) trailerBg.pause()
-    }
-
     override fun onDestroy() {
         super.onDestroy()
-        if (::trailerBg.isInitialized) trailerBg.stop()
         executor.shutdownNow()
     }
 
@@ -136,7 +125,6 @@ class MovieActivity : Activity() {
             info.cast?.let { "Avec : $it" }
         ).joinToString("\n")
         info.backdrop?.let { findViewById<ImageView>(R.id.movieBackdrop).load(it) }
-        trailerBg.play(info.trailer)
         if (movie.poster == null) info.cover?.let { findViewById<ImageView>(R.id.moviePoster).load(it) }
         trailer = info.trailer
         findViewById<View>(R.id.movieTrailer).visibility = if (trailer != null) View.VISIBLE else View.GONE
