@@ -76,6 +76,16 @@ class SeriesActivity : Activity() {
         episodeList.adapter = episodeAdapter
         episodeList.itemAnimator = null
 
+        // Même série dans d'autres langues ou catégories.
+        val versions = runCatching { Versions.series(s) }.getOrDefault(listOf(s))
+        if (versions.size > 1) findViewById<TextView>(R.id.seriesVersions).apply {
+            text = "VERSIONS (${versions.size})"
+            visibility = View.VISIBLE
+            setOnClickListener {
+                Versions.choose(this@SeriesActivity, versions, s, { Versions.label(it.category, it.name) }) { v -> start(this@SeriesActivity, v); finish() }
+            }
+        }
+
         // Séries similaires (même catégorie).
         val similar = runCatching { Vod.similarSeries(s.category, s.id, 15) }.getOrDefault(emptyList())
         if (similar.isNotEmpty()) {

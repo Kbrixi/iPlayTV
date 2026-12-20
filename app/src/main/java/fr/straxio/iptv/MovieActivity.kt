@@ -56,6 +56,16 @@ class MovieActivity : Activity() {
         paintMyList()
         myList.setOnClickListener { prefs.toggleMyList(key); paintMyList() }
 
+        // Même film dans d'autres langues ou catégories.
+        val versions = runCatching { Versions.movies(m) }.getOrDefault(listOf(m))
+        if (versions.size > 1) findViewById<TextView>(R.id.movieVersions).apply {
+            text = "VERSIONS (${versions.size})"
+            visibility = View.VISIBLE
+            setOnClickListener {
+                Versions.choose(this@MovieActivity, versions, m, { Versions.label(it.category, it.name) }) { v -> open(this@MovieActivity, v); finish() }
+            }
+        }
+
         // Films du même genre
         val reco = Vod.similarMovies(m.category, m.url, 15)
         val row = findViewById<RecyclerView>(R.id.movieReco)

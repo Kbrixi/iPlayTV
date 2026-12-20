@@ -124,6 +124,7 @@
                         <TextView android:id="@+id/seriesPlay" style="@style/Pill" android:layout_height="44dp" android:background="@drawable/pill_orange_bg" android:text="▶  LECTURE" />
                         <TextView android:id="@+id/seriesSeasonsBtn" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="SAISONS" />
                         <TextView android:id="@+id/seriesTrailer" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="BANDE-ANNONCE" android:visibility="gone" />
+                        <TextView android:id="@+id/seriesVersions" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="VERSIONS" android:visibility="gone" />
                         <TextView android:id="@+id/seriesMyList" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="♡" />
                     </LinearLayout>
                 </LinearLayout>
