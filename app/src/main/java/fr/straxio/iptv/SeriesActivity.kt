@@ -26,6 +26,7 @@ class SeriesActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
 
     private lateinit var series: Series
+    private lateinit var trailerBg: TrailerBackground
     private var episodes: List<Episode> = emptyList()
     private var seasons: List<Int> = emptyList()
     private var currentSeason = 1
@@ -44,6 +45,7 @@ class SeriesActivity : Activity() {
         val s = Vod.series.firstOrNull { it.id == id }
         if (s == null) { finish(); return }
         series = s
+        trailerBg = TrailerBackground(findViewById(R.id.trailerBox))
 
         findViewById<TextView>(R.id.seriesName).text = s.name
         findViewById<TextView>(R.id.seriesMeta).text = s.category
@@ -172,6 +174,7 @@ class SeriesActivity : Activity() {
             }
         }
         val t = info.trailer?.takeIf { it.isNotBlank() } ?: return
+        trailerBg.play(t)
         findViewById<View>(R.id.seriesTrailer).apply {
             visibility = View.VISIBLE
             setOnClickListener {
@@ -199,13 +202,20 @@ class SeriesActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::trailerBg.isInitialized) trailerBg.resume()
         episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
         seasonAdapter.notifyDataSetChanged()
         if (episodes.isNotEmpty()) paintPlay()
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (::trailerBg.isInitialized) trailerBg.pause()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        if (::trailerBg.isInitialized) trailerBg.stop()
         executor.shutdownNow()
     }
 

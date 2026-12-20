@@ -111,6 +111,7 @@
             <Button android:id="@+id/btnPin" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Code parental" />
             <Button android:id="@+id/btnAccount" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Mon abonnement" />
             <Button android:id="@+id/btnSync" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Synchronisation" />
+            <Button android:id="@+id/btnTrailer" style="@style/SetupButton" android:layout_marginStart="10dp" android:text="Bande-annonce en fond" />
         </LinearLayout>
 
         <Button

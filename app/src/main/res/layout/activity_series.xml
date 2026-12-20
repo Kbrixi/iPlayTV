@@ -12,6 +12,15 @@
         android:importantForAccessibility="no"
         android:scaleType="centerCrop" />
 
+
+    <!-- Bande-annonce en fond (sans le son) -->
+    <FrameLayout
+        android:id="@+id/trailerBox"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="false"
+        android:visibility="gone" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
