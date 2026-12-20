@@ -37,7 +37,9 @@ class MovieActivity : Activity() {
         val m = Vod.movies.firstOrNull { it.url == url }
         if (m == null) { finish(); return }
         movie = m
-        trailerBg = TrailerBackground(findViewById(R.id.trailerBox))
+        trailerBg = TrailerBackground(findViewById(R.id.trailerBox)) { msg ->
+            if (!isFinishing) android.widget.Toast.makeText(this@MovieActivity, "Bande-annonce : $msg", android.widget.Toast.LENGTH_LONG).show()
+        }
 
         findViewById<TextView>(R.id.movieTitle).text = m.name
         showMeta(null)

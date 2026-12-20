@@ -16,7 +16,7 @@ import android.widget.FrameLayout
  * Elle apparaît en fondu après quelques secondes, ne prend jamais le focus de la télécommande,
  * et s'arrête dès qu'on quitte la fiche. Désactivable dans les Réglages.
  */
-class TrailerBackground(private val container: FrameLayout) {
+class TrailerBackground(private val container: FrameLayout, private val onStatus: (String) -> Unit = {}) {
     private var web: WebView? = null
     private val main = Handler(Looper.getMainLooper())
     private var videoId: String? = null
@@ -67,14 +67,25 @@ class TrailerBackground(private val container: FrameLayout) {
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:'$id',playerVars:{autoplay:1,mute:1,controls:0,loop:1,playlist:'$id',modestbranding:1,rel:0,iv_load_policy:3,playsinline:1,disablekb:1,fs:0,origin:'https://straxio.fr'},
-events:{onReady:function(e){e.target.mute();e.target.playVideo();},onStateChange:function(e){if(e.data==1){document.title='playing';}},onError:function(){document.title='error';}}});}
+events:{onReady:function(e){document.title='ready';e.target.mute();e.target.playVideo();},onStateChange:function(e){if(e.data==1){document.title='playing';}},onError:function(e){document.title='error:'+e.data;}}});}
+setTimeout(function(){if(document.title!='playing')document.title='timeout:'+document.title;},15000);
 </script></body></html>"""
         w.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                when (title) {
-                    "playing" -> w.animate().alpha(1f).setDuration(1200).start()
-                    "error" -> stop()
+                val t = title ?: return
+                when {
+                    t == "playing" -> w.animate().alpha(1f).setDuration(1200).start()
+                    t.startsWith("error:") -> { onStatus(explain(t.removePrefix("error:"))); stop() }
+                    t.startsWith("timeout:") -> {
+                        onStatus(if (t.endsWith("ready")) "YouTube refuse la lecture automatique sur cette box"
+                            else "le lecteur YouTube ne se charge pas (WebView ${webViewVersion()})")
+                        stop()
+                    }
                 }
+            }
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage?): Boolean {
+                m?.let { PlayerLog.add("🎬 ${it.messageLevel()} ${it.message().take(80)}") }
+                return true
             }
         }
         container.addView(w, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -82,6 +93,18 @@ events:{onReady:function(e){e.target.mute();e.target.playVideo();},onStateChange
         web = w
         w.loadDataWithBaseURL("https://straxio.fr/", html, "text/html", "utf-8", null)
     }
+
+    private fun explain(code: String) = when (code) {
+        "2" -> "identifiant de vidéo invalide"
+        "5" -> "vidéo illisible dans le lecteur intégré"
+        "100" -> "vidéo supprimée ou privée"
+        "101", "150", "152", "153" -> "YouTube interdit la lecture de cette vidéo hors de son site (code $code)"
+        else -> "erreur YouTube $code"
+    }
+
+    private fun webViewVersion(): String = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 26) android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: "?" else "?"
+    }.getOrDefault("?")
 
     fun pause() { web?.onPause() }
     fun resume() { web?.onResume() }

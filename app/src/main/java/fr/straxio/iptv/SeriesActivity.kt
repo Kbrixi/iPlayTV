@@ -45,7 +45,9 @@ class SeriesActivity : Activity() {
         val s = Vod.series.firstOrNull { it.id == id }
         if (s == null) { finish(); return }
         series = s
-        trailerBg = TrailerBackground(findViewById(R.id.trailerBox))
+        trailerBg = TrailerBackground(findViewById(R.id.trailerBox)) { msg ->
+            if (!isFinishing) android.widget.Toast.makeText(this@SeriesActivity, "Bande-annonce : $msg", android.widget.Toast.LENGTH_LONG).show()
+        }
 
         findViewById<TextView>(R.id.seriesName).text = s.name
         findViewById<TextView>(R.id.seriesMeta).text = s.category
