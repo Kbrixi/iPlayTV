@@ -593,6 +593,7 @@ class MainActivity : Activity() {
     private fun createPlayer() {
         if (player != null) return
         val p = Players.livePlayer(this)
+        PlayerLog.attach(p)
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 // Flux HLS trop en retard sur le direct : on revient simplement au direct.
@@ -689,6 +690,7 @@ class MainActivity : Activity() {
         val useHls = hls != null && (if (attempt % 2 == 0) preferHls else !preferHls)
         val item = if (useHls) MediaItem.Builder().setUri(hls).setMimeType(MimeTypes.APPLICATION_M3U8).build()
             else MediaItem.Builder().setUri(Diagnostics.tsUrl(ch.url)).build()
+        PlayerLog.reset(item.localConfiguration?.uri?.toString() ?: "")
         p.setMediaItem(item)
         p.prepare()
         p.playWhenReady = true
@@ -940,6 +942,7 @@ class MainActivity : Activity() {
             rows += LangRow(name, prefs.userAgentIndex == i) { if (prefs.userAgentIndex != i) { prefs.userAgentIndex = i; rebuild() } }
         }
         rows += LangRow("DIAGNOSTIC", false, null)
+        rows += LangRow("📋  Journal de lecture (à photographier)", false) { showPlayerLog() }
         rows += LangRow("🔍  Tester le débit de cette chaîne", false) { runDiagnostic() }
         rows += LangRow("MÉMOIRE TAMPON", false, null)
         Players.BUFFER_NAMES.forEachIndexed { i, name ->
@@ -975,6 +978,19 @@ class MainActivity : Activity() {
     }
 
     // ---------------- Diagnostic ----------------
+
+    private fun showPlayerLog() {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val tv = TextView(this).apply {
+            text = PlayerLog.report(prefs, version)
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(40, 20, 40, 10)
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Journal de lecture")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("OK", null).show()
+    }
 
     /** Coupe la lecture (une seule connexion à la fois), mesure le débit du serveur, puis reprend. */
     private fun runDiagnostic() {
