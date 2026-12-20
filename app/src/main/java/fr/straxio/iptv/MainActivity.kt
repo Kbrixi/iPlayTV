@@ -116,7 +116,12 @@ class MainActivity : Activity() {
     private var attempt = 0
 
     private var digits = ""
-    private val hideInfo = Runnable { infoBar.visibility = View.GONE }
+    private val hideInfo = Runnable { hideInfoBar() }
+
+    private fun hideInfoBar() {
+        infoBar.visibility = View.GONE
+        findViewById<View>(R.id.zapSides)?.visibility = View.GONE
+    }
     private val applyDigits = Runnable { jumpToNumber() }
     private val runSearch = Runnable { showSection(Section.SEARCH, force = true) }
 
@@ -419,7 +424,17 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Nombre de chaînes, films ou séries par catégorie, affiché à côté du nom. */
+    private var catCounts: Map<String, Int> = emptyMap()
+
     private fun setCategories(cats: List<String>, selected: String) {
+        catCounts = runCatching {
+            when (section) {
+                Section.MOVIES -> Vod.movies.groupingBy { it.category }.eachCount() + (ALL_MOVIES to Categories.allowedMovies().size)
+                Section.SERIES -> Vod.series.groupingBy { it.category }.eachCount() + (ALL_SERIES to Categories.allowedSeries().size)
+                else -> ChannelRepo.channels.groupingBy { it.group }.eachCount() + (ALL to Categories.allowedChannels().size)
+            }
+        }.getOrDefault(emptyMap())
         categoryAdapter.items = cats
         categoryAdapter.notifyDataSetChanged()
         categoryList.scrollToPosition(cats.indexOf(selected).coerceAtLeast(0))
@@ -603,6 +618,10 @@ class MainActivity : Activity() {
                 retryOrFail(error.errorCodeName)
             }
 
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                if (infoBar.visibility == View.VISIBLE) updateBadges()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 main.removeCallbacks(stallWatch)
                 when (state) {
@@ -754,7 +773,7 @@ class MainActivity : Activity() {
         fullscreen = false
         miniPanel.visibility = View.GONE
         findViewById<View>(R.id.langPanel).visibility = View.GONE
-        infoBar.visibility = View.GONE
+        hideInfoBar()
         main.removeCallbacks(hideInfo)
         browse.visibility = View.VISIBLE
         browse.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -782,9 +801,39 @@ class MainActivity : Activity() {
         loadLogo(infoLogo, ch.logo)
         findViewById<View>(R.id.infoEpg).visibility = View.GONE
         Epg.request(prefs, ch) { list -> if (playing?.key == ch.key) showInfoEpg(list) }
+        updateBadges()
+        // Chaînes précédente / suivante, comme sur Wavvy.
+        if (fullscreen && playingList.size > 1) {
+            val prev = playingList[(playingIndex - 1 + playingList.size) % playingList.size]
+            val next = playingList[(playingIndex + 1) % playingList.size]
+            findViewById<TextView>(R.id.zapPrevName).text = prev.name
+            findViewById<TextView>(R.id.zapNextName).text = next.name
+            loadLogo(findViewById(R.id.zapPrevLogo), prev.logo)
+            loadLogo(findViewById(R.id.zapNextLogo), next.logo)
+            findViewById<View>(R.id.zapSides).visibility = View.VISIBLE
+        }
         infoBar.visibility = View.VISIBLE
         main.removeCallbacks(hideInfo)
         main.postDelayed(hideInfo, 5000)
+    }
+
+    /** Badges langue du son et définition de l'image (🔊 FR · 1080P). */
+    private fun updateBadges() {
+        val p = player ?: return
+        var lang: String? = null
+        for (g in p.currentTracks.groups) if (g.type == C.TRACK_TYPE_AUDIO) {
+            for (i in 0 until g.length) if (g.isTrackSelected(i)) lang = g.getTrackFormat(i).language
+        }
+        findViewById<TextView>(R.id.infoAudio).apply {
+            val code = lang?.takeIf { it.isNotBlank() && it != "und" }?.take(3)?.uppercase()?.let { if (it == "FRA" || it == "FRE") "FR" else if (it == "ENG") "EN" else it }
+            text = "🔊 " + (code ?: "")
+            visibility = if (code != null) View.VISIBLE else View.GONE
+        }
+        val h = p.videoSize.height.takeIf { it > 0 } ?: p.videoFormat?.height ?: 0
+        findViewById<TextView>(R.id.infoRes).apply {
+            text = when { h >= 2000 -> "4K"; h >= 1000 -> "1080P"; h >= 700 -> "720P"; h > 0 -> "${h}P"; else -> "" }
+            visibility = if (h > 0) View.VISIBLE else View.GONE
+        }
     }
 
     // ---------------- Guide des programmes ----------------
@@ -819,14 +868,19 @@ class MainActivity : Activity() {
         val box = findViewById<View>(R.id.infoEpg)
         if (cur == null && next == null) { box.visibility = View.GONE; return }
         box.visibility = View.VISIBLE
-        findViewById<TextView>(R.id.infoNow).text =
-            if (cur != null) "${cur.title}   ${cur.hours()}" else "À suivre : ${next?.title}"
+        findViewById<TextView>(R.id.infoNow).text = if (cur != null) cur.title else "À suivre : ${next?.title}"
+        findViewById<TextView>(R.id.infoHours).text = (cur ?: next)?.hours() ?: ""
         val bar = findViewById<android.widget.ProgressBar>(R.id.infoProgress)
         bar.visibility = if (cur != null) View.VISIBLE else View.GONE
         bar.progress = cur?.progress() ?: 0
+        findViewById<TextView>(R.id.infoDesc).apply {
+            val d = (cur ?: next)?.description?.trim()
+            text = d ?: ""
+            visibility = if (d.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
         val n = if (cur != null) next else null
         findViewById<TextView>(R.id.infoNext).apply {
-            text = n?.let { "Ensuite  ${it.startHour()}  ${it.title}" } ?: ""
+            text = n?.let { "Ensuite : ${it.title} · ${it.startHour()}" } ?: ""
             visibility = if (n != null) View.VISIBLE else View.GONE
         }
     }
@@ -835,7 +889,7 @@ class MainActivity : Activity() {
         miniTitle.text = "${playingTitle.uppercase()} · ${playingList.size} CHAÎNES"
         miniAdapter.items = playingList
         miniAdapter.notifyDataSetChanged()
-        infoBar.visibility = View.GONE
+        hideInfoBar()
         miniPanel.visibility = View.VISIBLE
         (miniList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(playingIndex, 120)
         miniList.post {
@@ -851,7 +905,7 @@ class MainActivity : Activity() {
         val n = digits.toIntOrNull()
         digits = ""
         if (n != null && n in 1..playingList.size) startPlayback(playingList, n - 1, playingTitle)
-        else infoBar.visibility = View.GONE
+        else hideInfoBar()
     }
 
     private fun toggleFavorite(c: Channel) {
@@ -978,7 +1032,7 @@ class MainActivity : Activity() {
                 tv.setOnClickListener(if (header) null else View.OnClickListener { r.action?.invoke(); hideLanguagePanel() })
             }
         }
-        infoBar.visibility = View.GONE
+        hideInfoBar()
         findViewById<View>(R.id.langPanel).visibility = View.VISIBLE
         val sel = rows.indexOfFirst { it.checked && it.action != null }.takeIf { it >= 0 }
             ?: rows.indexOfFirst { it.action != null }
@@ -1168,7 +1222,8 @@ class MainActivity : Activity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val cat = items[position]
-            holder.text.text = catLabel(cat)
+            val n = catCounts[cat]
+            holder.text.text = if (n != null) "${catLabel(cat)}  ($n)" else catLabel(cat)
             holder.text.tag = cat
             holder.text.isSelected = cat == currentCategoryFor(section)
             holder.text.setOnFocusChangeListener { _, hasFocus ->
@@ -1201,6 +1256,7 @@ class MainActivity : Activity() {
             val playingIcon: View = v.findViewById(R.id.channelPlaying)
             val fav: View = v.findViewById(R.id.channelFav)
             val program: TextView = v.findViewById(R.id.channelProgram)
+            val progress: android.widget.ProgressBar = v.findViewById(R.id.channelProgress)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
@@ -1249,10 +1305,13 @@ class MainActivity : Activity() {
             // Programme en cours, demandé au serveur pour les lignes affichées.
             val now = Epg.nowPlaying(ch)
             if (now != null) {
-                holder.program.text = now.title
+                holder.program.text = "${now.title}  ·  ${now.hours()}"
                 holder.program.visibility = View.VISIBLE
+                holder.progress.progress = now.progress()
+                holder.progress.visibility = View.VISIBLE
             } else {
                 holder.program.visibility = View.GONE
+                holder.progress.visibility = View.GONE
                 if (Epg.cached(ch) == null) Epg.request(prefs, ch) { list ->
                     if (list.isNotEmpty()) {
                         val i = items.indexOfFirst { it.url == ch.url }
