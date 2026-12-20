@@ -681,15 +681,14 @@ class MainActivity : Activity() {
         pausedAt = 0L
         val p = player ?: return
         val ch = playing ?: return
-        val item = if (attempt % 2 == 0) {
-            val b = MediaItem.Builder().setUri(ch.url)
-            if (ch.url.contains(".m3u8", ignoreCase = true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-            b.build()
-        } else {
-            // Deuxième essai en HLS : la plupart des serveurs Xtream le proposent aussi.
-            val url = if (ch.url.endsWith(".ts", ignoreCase = true)) ch.url.dropLast(3) + ".m3u8" else ch.url
-            MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
-        }
+        // HLS : le serveur envoie des morceaux de quelques secondes plus vite que la lecture, ce qui
+        // permet une vraie réserve. MPEG-TS arrive au rythme réel : la moindre lenteur coupe l'image.
+        // Les essais suivants alternent entre les deux formats.
+        val hls = Diagnostics.hlsUrl(ch.url)
+        val preferHls = prefs.liveFormat == 0
+        val useHls = hls != null && (if (attempt % 2 == 0) preferHls else !preferHls)
+        val item = if (useHls) MediaItem.Builder().setUri(hls).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+            else MediaItem.Builder().setUri(Diagnostics.tsUrl(ch.url)).build()
         p.setMediaItem(item)
         p.prepare()
         p.playWhenReady = true
@@ -924,19 +923,29 @@ class MainActivity : Activity() {
         }
         // Mémoire tampon : plus grande = démarrage un peu plus lent mais moins de coupures.
         val reserve = ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0) / 1000)
-        rows += LangRow("MÉMOIRE TAMPON  ·  réserve $reserve s  ·  $rebuffers coupure${if (rebuffers > 1) "s" else ""}", false, null)
+        rows += LangRow("ÉTAT DU FLUX  ·  réserve $reserve s  ·  $rebuffers coupure${if (rebuffers > 1) "s" else ""}", false, null)
+        fun rebuild() {
+            main.removeCallbacks(stallWatch)
+            player?.release(); player = null
+            createPlayer()
+            attempt = 0; rebuffers = 0
+            startMedia()
+        }
+        rows += LangRow("FORMAT DU FLUX", false, null)
+        listOf("HLS (conseillé)", "MPEG-TS").forEachIndexed { i, name ->
+            rows += LangRow(name, prefs.liveFormat == i) { if (prefs.liveFormat != i) { prefs.liveFormat = i; rebuild() } }
+        }
+        rows += LangRow("IDENTITÉ DU LECTEUR (certains fournisseurs ralentissent les applis inconnues)", false, null)
+        Diagnostics.AGENT_NAMES.forEachIndexed { i, name ->
+            rows += LangRow(name, prefs.userAgentIndex == i) { if (prefs.userAgentIndex != i) { prefs.userAgentIndex = i; rebuild() } }
+        }
+        rows += LangRow("DIAGNOSTIC", false, null)
+        rows += LangRow("🔍  Tester le débit de cette chaîne", false) { runDiagnostic() }
+        rows += LangRow("MÉMOIRE TAMPON", false, null)
         Players.BUFFER_NAMES.forEachIndexed { i, name ->
             val hint = when (i) { 0 -> "démarrage rapide"; 1 -> "conseillée"; else -> "connexion instable" }
             rows += LangRow("$name  ($hint)", prefs.liveBuffer == i) {
-                if (prefs.liveBuffer != i) {
-                    prefs.liveBuffer = i
-                    // Nouveau lecteur avec les nouveaux réglages, sur la même chaîne.
-                    main.removeCallbacks(stallWatch)
-                    player?.release(); player = null
-                    createPlayer()
-                    attempt = 0; rebuffers = 0
-                    startMedia()
-                }
+                if (prefs.liveBuffer != i) { prefs.liveBuffer = i; rebuild() }
             }
         }
 
@@ -963,6 +972,36 @@ class MainActivity : Activity() {
         val sel = rows.indexOfFirst { it.checked && it.action != null }.takeIf { it >= 0 }
             ?: rows.indexOfFirst { it.action != null }
         list.post { list.findViewHolderForAdapterPosition(sel)?.itemView?.requestFocus() }
+    }
+
+    // ---------------- Diagnostic ----------------
+
+    /** Coupe la lecture (une seule connexion à la fois), mesure le débit du serveur, puis reprend. */
+    private fun runDiagnostic() {
+        val ch = playing ?: return
+        main.removeCallbacks(stallWatch)
+        player?.stop()
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Test de « ${ch.name} »")
+            .setMessage("Mesure en cours, environ 30 secondes…")
+            .setCancelable(false)
+            .show()
+        Thread {
+            val (report, advice) = runCatching { Diagnostics.run(ch.url) }.getOrElse { "Test impossible : ${it.message}" to null }
+            main.post {
+                runCatching { dialog.dismiss() }
+                if (isFinishing) return@post
+                val b = android.app.AlertDialog.Builder(this).setTitle("Résultat · ${ch.name}").setMessage(report)
+                if (advice != null && advice != prefs.liveFormat) {
+                    b.setPositiveButton(if (advice == 0) "Passer en HLS" else "Passer en MPEG-TS") { _, _ ->
+                        prefs.liveFormat = advice
+                        player?.release(); player = null; createPlayer(); attempt = 0; rebuffers = 0; startMedia()
+                    }
+                    b.setNegativeButton("Garder le réglage") { _, _ -> attempt = 0; startMedia() }
+                } else b.setPositiveButton("OK") { _, _ -> attempt = 0; startMedia() }
+                b.setCancelable(false).show()
+            }
+        }.start()
     }
 
     // ---------------- Pause du direct ----------------

@@ -40,7 +40,7 @@ object Players {
     fun livePlayer(ctx: Context, preview: Boolean = false): ExoPlayer {
         val (start, rebuffer, target) = if (preview) Triple(2_000, 5_000, 15_000) else BUFFERS[Prefs(ctx).liveBuffer]
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
+            .setUserAgent(Diagnostics.AGENTS[Prefs(ctx).userAgentIndex])
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(12_000)

@@ -100,6 +100,16 @@ class Prefs(context: Context) {
         get() = sp.getInt("liveBuffer", 1).coerceIn(0, 2)
         set(v) = sp.edit().putInt("liveBuffer", v.coerceIn(0, 2)).apply()
 
+    /** Format des chaînes : 0 = HLS en priorité (par défaut), 1 = MPEG-TS en priorité. */
+    var liveFormat: Int
+        get() = sp.getInt("liveFormat", 0).coerceIn(0, 1)
+        set(v) = sp.edit().putInt("liveFormat", v.coerceIn(0, 1)).apply()
+
+    /** Identité annoncée au serveur : 0 = iPlayTV, 1 = VLC. */
+    var userAgentIndex: Int
+        get() = sp.getInt("uaIndex", 0).coerceIn(0, 1)
+        set(v) = sp.edit().putInt("uaIndex", v.coerceIn(0, 1)).apply()
+
     // ---------- Ma liste (films et séries) ----------
 
     /** Clés « m:url » (film) ou « s:id » (série), la plus récente en premier. */
