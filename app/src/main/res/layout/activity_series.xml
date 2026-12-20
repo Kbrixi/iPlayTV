@@ -3,34 +3,74 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <LinearLayout
+    <!-- Grande image de fond, comme sur Wavvy -->
+    <ImageView
+        android:id="@+id/seriesBackdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="horizontal"
-        android:padding="24dp">
+        android:alpha="0"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
 
-        <!-- Fiche de la série et saisons -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/series_scrim" />
+
+    <ScrollView
+        android:id="@+id/seriesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
         <LinearLayout
-            android:layout_width="300dp"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="40dp"
+            android:paddingTop="28dp"
+            android:paddingEnd="40dp"
+            android:paddingBottom="40dp">
 
+            <!-- En-tête : affiche + informations + boutons -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <ImageView
-                    android:id="@+id/seriesPoster"
-                    android:layout_width="96dp"
-                    android:layout_height="144dp"
-                    android:background="@color/panel"
-                    android:scaleType="centerCrop" />
+                <FrameLayout
+                    android:layout_width="170dp"
+                    android:layout_height="250dp">
+
+                    <ImageView
+                        android:id="@+id/seriesPoster"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/card_bg"
+                        android:scaleType="centerCrop" />
+
+                    <TextView
+                        android:id="@+id/seriesNew"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_margin="8dp"
+                        android:background="@drawable/live_badge_bg"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2dp"
+                        android:text="NOUVEAU"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="28dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
@@ -38,79 +78,97 @@
                         android:id="@+id/seriesName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:maxLines="3"
-                        android:textColor="@color/text"
-                        android:textSize="20sp"
+                        android:maxLines="2"
+                        android:shadowColor="#000000"
+                        android:shadowRadius="8"
+                        android:textColor="#FFFFFF"
+                        android:textSize="34sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/seriesMeta"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/accent"
-                        android:textSize="13sp" />
+                        android:layout_marginTop="6dp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
 
                     <TextView
-                        android:id="@+id/seriesMyList"
-                        style="@style/Pill"
-                        android:layout_marginTop="8dp"
-                        android:text="+  MA LISTE" />
+                        android:id="@+id/seriesRating"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="#FFD21F"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/seriesPlot"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:ellipsize="end"
+                        android:maxLines="3"
+                        android:shadowColor="#000000"
+                        android:shadowRadius="6"
+                        android:textColor="#E6FFFFFF"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="horizontal">
+
+                        <TextView android:id="@+id/seriesPlay" style="@style/Pill" android:layout_height="44dp" android:background="@drawable/pill_orange_bg" android:text="▶  LECTURE" />
+                        <TextView android:id="@+id/seriesSeasonsBtn" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="SAISONS" />
+                        <TextView android:id="@+id/seriesTrailer" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="BANDE-ANNONCE" android:visibility="gone" />
+                        <TextView android:id="@+id/seriesMyList" style="@style/Pill" android:layout_height="44dp" android:layout_marginStart="12dp" android:text="♡" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/seriesPlot"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:ellipsize="end"
-                android:maxLines="4"
-                android:textColor="@color/text_dim"
-                android:textSize="13sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:letterSpacing="0.08"
-                android:paddingStart="4dp"
-                android:paddingBottom="6dp"
-                android:text="SAISONS"
-                android:textColor="@color/text_dim"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
+            <!-- Saisons (pastilles) puis épisodes en cartes -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/seasonList"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-        </LinearLayout>
-
-        <!-- Épisodes -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="24dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/episodeHeader"
-                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingStart="4dp"
-                android:paddingBottom="10dp"
-                android:textColor="@color/text"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="26dp"
+                android:clipToPadding="false" />
+
+            <TextView android:id="@+id/episodeHeader" style="@style/SeriesSection" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/episodeList"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp" />
+
+            <TextView android:id="@+id/castHeader" style="@style/SeriesSection" android:text="DISTRIBUTION" android:visibility="gone" />
+            <TextView
+                android:id="@+id/castText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="4dp"
+                android:textColor="#E6FFFFFF"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <TextView android:id="@+id/similarHeader" style="@style/SeriesSection" android:text="SÉRIES SIMILAIRES" android:visibility="gone" />
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/similarList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp" />
         </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
     <LinearLayout
         android:id="@+id/seriesLoading"

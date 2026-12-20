@@ -15,8 +15,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import java.util.concurrent.Executors
+import android.content.ActivityNotFoundException
+import android.net.Uri
 
-/** Fiche d'une série : saisons à gauche, épisodes à droite. */
+/** Fiche d'une série façon Wavvy : grand fond, saisons en pastilles, épisodes en cartes, distribution et séries similaires. */
 class SeriesActivity : Activity() {
 
     private lateinit var prefs: Prefs
@@ -44,23 +46,44 @@ class SeriesActivity : Activity() {
         series = s
 
         findViewById<TextView>(R.id.seriesName).text = s.name
-        findViewById<TextView>(R.id.seriesMeta).text =
-            listOfNotNull(s.category, s.rating?.let { "★ $it" }).joinToString("  ·  ")
+        findViewById<TextView>(R.id.seriesMeta).text = s.category
         findViewById<TextView>(R.id.seriesPlot).text = s.plot ?: ""
+        s.rating?.takeIf { it.isNotBlank() && it != "0" }?.let {
+            findViewById<TextView>(R.id.seriesRating).apply { text = "★ $it"; visibility = View.VISIBLE }
+        }
+        // « NOUVEAU » pour une série ajoutée chez le fournisseur depuis moins de 30 jours.
+        if (s.added > 0 && System.currentTimeMillis() / 1000 - s.added < 30L * 86400)
+            findViewById<View>(R.id.seriesNew).visibility = View.VISIBLE
         s.poster?.let { findViewById<ImageView>(R.id.seriesPoster).load(it) }
+        showBackdrop(s.poster)
         val myList = findViewById<TextView>(R.id.seriesMyList)
         val key = "s:" + s.id
-        fun paintMyList() { myList.text = if (prefs.inMyList(key)) "✓  DANS MA LISTE" else "+  MA LISTE" }
+        fun paintMyList() { myList.text = if (prefs.inMyList(key)) "♥  MA LISTE" else "♡  MA LISTE" }
         paintMyList()
         myList.setOnClickListener { prefs.toggleMyList(key); paintMyList() }
+        findViewById<View>(R.id.seriesPlay).setOnClickListener { playNext() }
+        findViewById<View>(R.id.seriesSeasonsBtn).setOnClickListener {
+            val i = seasons.indexOf(currentSeason).coerceAtLeast(0)
+            seasonList.post { (seasonList.findViewHolderForAdapterPosition(i)?.itemView ?: seasonList.getChildAt(0))?.requestFocus() }
+        }
 
         seasonList = findViewById(R.id.seasonList)
         episodeList = findViewById(R.id.episodeList)
         header = findViewById(R.id.episodeHeader)
-        seasonList.layoutManager = LinearLayoutManager(this)
+        seasonList.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         seasonList.adapter = seasonAdapter
-        episodeList.layoutManager = LinearLayoutManager(this)
+        episodeList.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         episodeList.adapter = episodeAdapter
+        episodeList.itemAnimator = null
+
+        // Séries similaires (même catégorie).
+        val similar = runCatching { Vod.similarSeries(s.category, s.id, 15) }.getOrDefault(emptyList())
+        if (similar.isNotEmpty()) {
+            findViewById<View>(R.id.similarHeader).visibility = View.VISIBLE
+            val rv = findViewById<RecyclerView>(R.id.similarList)
+            rv.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            rv.adapter = SimilarAdapter(similar)
+        }
 
         executor.execute {
             val result = runCatching { Vod.episodes(prefs, s) }
@@ -78,6 +101,7 @@ class SeriesActivity : Activity() {
     private fun onEpisodes(list: List<Episode>) {
         findViewById<View>(R.id.seriesLoading).visibility = View.GONE
         episodes = list
+        showInfo()
         seasons = list.map { it.season }.distinct().sorted()
         seasonAdapter.notifyDataSetChanged()
         // Ouvrir sur le prochain épisode à regarder : l'épisode entamé, sinon le premier non vu.
@@ -85,19 +109,71 @@ class SeriesActivity : Activity() {
             ?: list.indexOfLast { prefs.isWatched(it.url) }.let { i -> if (i >= 0) list.getOrNull(i + 1) else null }
         val season = next?.season ?: seasons.firstOrNull() ?: 1
         selectSeason(season)
-        if (next != null) {
-            val pos = episodeAdapter.items.indexOf(next)
-            episodeList.scrollToPosition(pos)
-            episodeList.post { episodeList.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
-        } else {
-            seasonList.post { seasonList.getChildAt(0)?.requestFocus() }
+        if (next != null) episodeList.scrollToPosition(episodeAdapter.items.indexOf(next))
+        paintPlay()
+        findViewById<View>(R.id.seriesPlay).requestFocus()
+    }
+
+    /** Prochain épisode à regarder : l'épisode entamé, sinon celui après le dernier vu, sinon le premier. */
+    private fun nextEpisode(): Episode? = episodes.firstOrNull { prefs.resumePosition(it.url) > 0 }
+        ?: episodes.indexOfLast { prefs.isWatched(it.url) }.let { i -> if (i >= 0) episodes.getOrNull(i + 1) else null }
+        ?: episodes.firstOrNull()
+
+    private fun paintPlay() {
+        val e = nextEpisode()
+        val started = e != null && (prefs.resumePosition(e.url) > 0 || episodes.indexOf(e) > 0)
+        findViewById<TextView>(R.id.seriesPlay).text =
+            if (e == null) "▶  LECTURE" else (if (started) "▶  REPRENDRE  S${e.season} É${e.number}" else "▶  LECTURE  S${e.season} É${e.number}")
+    }
+
+    private fun playNext() {
+        val e = nextEpisode() ?: return
+        VodPlayerActivity.startEpisodes(this, series, episodes, episodes.indexOf(e), fromSeries = true)
+    }
+
+    private fun showBackdrop(url: String?) {
+        val v = findViewById<ImageView>(R.id.seriesBackdrop)
+        if (url == null || v.tag == url) return
+        v.tag = url
+        v.load(url) { crossfade(500); listener(onSuccess = { _, _ -> v.animate().alpha(0.85f).setDuration(500).start() }) }
+    }
+
+    /** Année, genre, note, fond, distribution et bande-annonce fournis par le serveur. */
+    private fun showInfo() {
+        val info = Vod.seriesInfo[series.id] ?: return
+        findViewById<TextView>(R.id.seriesMeta).text =
+            listOfNotNull(info.year, info.genre ?: series.category).joinToString("  ·  ")
+        (info.rating ?: series.rating)?.takeIf { it.isNotBlank() && it != "0" }?.let {
+            findViewById<TextView>(R.id.seriesRating).apply { text = "★ $it"; visibility = View.VISIBLE }
+        }
+        info.backdrop?.let { showBackdrop(it) }
+        if (info.cast.isNotEmpty() || info.director != null) {
+            findViewById<View>(R.id.castHeader).visibility = View.VISIBLE
+            findViewById<TextView>(R.id.castText).apply {
+                text = listOfNotNull(
+                    info.director?.let { "Réalisation : $it" },
+                    info.cast.takeIf { it.isNotEmpty() }?.let { "Avec : " + it.joinToString(", ") }
+                ).joinToString("\n")
+                visibility = View.VISIBLE
+            }
+        }
+        val t = info.trailer?.takeIf { it.isNotBlank() } ?: return
+        findViewById<View>(R.id.seriesTrailer).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                val url = if (t.startsWith("http")) t else "https://www.youtube.com/watch?v=$t"
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                catch (_: ActivityNotFoundException) {
+                    android.widget.Toast.makeText(this@SeriesActivity, "Aucune appli pour lire la bande-annonce (YouTube)", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
     private fun selectSeason(season: Int) {
         currentSeason = season
         val eps = episodes.filter { it.season == season }
-        header.text = "Saison $season  ·  ${eps.size} épisode" + if (eps.size > 1) "s" else ""
+        header.text = "SAISON $season  ·  ${eps.size} ÉPISODE" + if (eps.size > 1) "S" else ""
         episodeAdapter.items = eps
         episodeAdapter.notifyDataSetChanged()
         episodeList.scrollToPosition(0)
@@ -111,6 +187,7 @@ class SeriesActivity : Activity() {
         super.onResume()
         episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
         seasonAdapter.notifyDataSetChanged()
+        if (episodes.isNotEmpty()) paintPlay()
     }
 
     override fun onDestroy() {
@@ -122,7 +199,7 @@ class SeriesActivity : Activity() {
         inner class VH(val text: TextView) : RecyclerView.ViewHolder(text)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false) as TextView)
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_chip, parent, false) as TextView)
 
         override fun getItemCount() = seasons.size
 
@@ -130,7 +207,7 @@ class SeriesActivity : Activity() {
             val s = seasons[position]
             val eps = episodes.filter { it.season == s }
             val seen = eps.count { prefs.isWatched(it.url) && prefs.resumePosition(it.url) == 0L }
-            holder.text.text = if (seen > 0) "Saison $s  ·  $seen/${eps.size} vus" else "Saison $s  (${eps.size})"
+            holder.text.text = if (seen > 0) "Saison $s  ·  $seen/${eps.size} ✓" else "Saison $s"
             holder.text.tag = s
             holder.text.isSelected = s == currentSeason
             holder.text.setOnFocusChangeListener { _, has ->
@@ -159,7 +236,7 @@ class SeriesActivity : Activity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val e = items[position]
-            holder.title.text = "${e.number}. ${e.title}"
+            holder.title.text = "É${e.number} · ${cleanTitle(e.title)}"
             val resume = prefs.resumePosition(e.url)
             // Durée mémorisée à la lecture, sinon celle annoncée par le fournisseur.
             val total = prefs.resumeDuration(e.url).takeIf { it > 0 } ?: durationMs(e.duration)
@@ -169,9 +246,11 @@ class SeriesActivity : Activity() {
                 holder.progress.visibility = View.VISIBLE
                 holder.progress.progress = ((resume * 100) / total).toInt().coerceIn(2, 100)
             } else holder.progress.visibility = View.GONE
-            holder.title.alpha = if (seen && resume == 0L) 0.6f else 1f
+            holder.title.alpha = if (seen && resume == 0L) 0.7f else 1f
+            Backdrop.focusZoom(holder.itemView)
             holder.meta.text = listOfNotNull(
-                e.duration,
+                formatDate(e.airDate),
+                e.duration?.let { shortDuration(it) },
                 when {
                     resume > 0 && total > 0 -> "Reprendre à ${formatTime(resume)} · encore ${(total - resume) / 60_000} min"
                     resume > 0 -> "Reprendre à ${formatTime(resume)}"
@@ -205,8 +284,44 @@ class SeriesActivity : Activity() {
         }
     }
 
+    /** Affiches des séries similaires. */
+    inner class SimilarAdapter(private val items: List<Series>) : RecyclerView.Adapter<SimilarAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val image: ImageView = v.findViewById(R.id.posterImage)
+            val title: TextView = v.findViewById(R.id.posterTitle)
+        }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_poster, parent, false))
+        override fun getItemCount() = items.size
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val it = items[position]
+            h.title.text = it.name
+            if (it.poster != null) h.image.load(it.poster) else h.image.setImageDrawable(null)
+            Backdrop.focusZoom(h.itemView)
+            h.itemView.setOnClickListener { _ -> start(this@SeriesActivity, it); finish() }
+        }
+    }
+
     companion object {
         const val EXTRA_ID = "seriesId"
+
+        /** « EN - Moonshiners - S01E01 - Titre » → « Titre ». */
+        fun cleanTitle(t: String): String {
+            val m = Regex("""S\d{1,2}\s*E\d{1,3}\s*[-–:]\s*(.+)$""", RegexOption.IGNORE_CASE).find(t)
+            return m?.groupValues?.get(1)?.trim()?.ifEmpty { null } ?: t
+        }
+
+        /** « 2011-12-06 » → « 06/12/2011 ». */
+        fun formatDate(d: String?): String? {
+            val m = d?.let { Regex("""(\d{4})-(\d{2})-(\d{2})""").find(it) } ?: return null
+            return "${m.groupValues[3]}/${m.groupValues[2]}/${m.groupValues[1]}"
+        }
+
+        /** « 00:43:10 » → « 43 min ». */
+        fun shortDuration(d: String): String {
+            val ms = durationMs(d)
+            return if (ms <= 0) d else if (ms >= 3_600_000) "${ms / 3_600_000} h ${(ms % 3_600_000) / 60_000} min" else "${ms / 60_000} min"
+        }
 
         fun start(ctx: Context, s: Series) {
             ctx.startActivity(Intent(ctx, SeriesActivity::class.java).putExtra(EXTRA_ID, s.id))

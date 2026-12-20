@@ -47,7 +47,19 @@ data class Episode(
     val url: String,
     val image: String?,
     val plot: String?,
-    val duration: String?
+    val duration: String?,
+    val airDate: String? = null
+)
+
+/** Détails d'une série fournis par get_series_info (fond, année, genre, distribution, bande-annonce). */
+data class SeriesInfo(
+    val backdrop: String?,
+    val year: String?,
+    val genre: String?,
+    val cast: List<String>,
+    val director: String?,
+    val trailer: String?,
+    val rating: String?
 )
 
 /** Films et séries, chargés à la demande. */
@@ -62,6 +74,7 @@ object Vod {
 
     private val episodeCache = HashMap<String, List<Episode>>()
     private val tmdbCache = HashMap<String, String>()
+    val seriesInfo = HashMap<String, SeriesInfo>()
 
     /** Identifiant TMDB d'une série (fourni par get_series_info), ou null. À appeler hors du thread principal. */
     fun seriesTmdb(prefs: Prefs, seriesId: String): String? {
@@ -312,6 +325,20 @@ object Vod {
         val (server, b) = base(prefs)
         val json = JSONObject(Http.getText("$b&action=get_series_info&series_id=${enc(s.id)}"))
         synchronized(tmdbCache) { tmdbCache[s.id] = readTmdb(json) ?: "" }
+        json.optJSONObject("info")?.let { info ->
+            val bd = info.optJSONArray("backdrop_path")?.let { a -> (0 until a.length()).map { a.optString(it) }.firstOrNull { it.startsWith("http") } }
+                ?: info.optString("backdrop_path").takeIf { it.startsWith("http") }
+            val date = info.str("releaseDate") ?: info.str("release_date")
+            seriesInfo[s.id] = SeriesInfo(
+                backdrop = bd ?: info.str("cover"),
+                year = date?.take(4)?.takeIf { y -> y.all { it.isDigit() } },
+                genre = info.str("genre"),
+                cast = (info.str("cast") ?: "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.take(12),
+                director = info.str("director"),
+                trailer = info.str("youtube_trailer"),
+                rating = info.str("rating")?.takeIf { it != "0" }
+            )
+        }
         val out = ArrayList<Episode>()
         fun addEpisode(o: JSONObject, seasonHint: Int) {
             val id = o.optString("id")
@@ -326,6 +353,7 @@ object Vod {
                     url = "$server/series/${enc(prefs.user)}/${enc(prefs.pass)}/$id.$ext",
                     image = info?.str("movie_image"),
                     plot = info?.str("plot"),
+                    airDate = info?.str("air_date") ?: info?.str("releasedate") ?: info?.str("release_date"),
                     duration = info?.str("duration") ?: info?.optInt("duration_secs", 0)?.takeIf { it > 0 }?.let {
                         "%d:%02d:%02d".format(it / 3600, (it % 3600) / 60, it % 60)
                     }
