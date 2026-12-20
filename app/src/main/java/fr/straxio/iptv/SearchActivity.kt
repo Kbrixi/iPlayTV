@@ -18,7 +18,6 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
-import java.text.Normalizer
 import java.util.concurrent.Executors
 
 /** Recherche dans les chaînes, films et séries, calculée en arrière-plan. */
@@ -65,7 +64,7 @@ class SearchActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 main.removeCallbacks(runSearch)
-                main.postDelayed(runSearch, 350)
+                main.postDelayed(runSearch, 250)
             }
         })
         query.setOnEditorActionListener { _, actionId, _ ->
@@ -76,6 +75,8 @@ class SearchActivity : Activity() {
             } else false
         }
         query.requestFocus()
+        // Index préparé dès l'ouverture, pendant que tu tapes.
+        executor.execute { SearchIndex.warm() }
     }
 
     override fun onDestroy() {
@@ -104,21 +105,44 @@ class SearchActivity : Activity() {
         executor.execute {
             val out = ArrayList<Any>()
             var error: String? = null
+            // Une frappe plus récente annule la recherche en cours.
+            fun stale() = gen != generation
+            fun <T> find(src: Pair<List<T>, Array<String>>, allowed: (T) -> Boolean, lang: (T) -> Int, max: Int): List<T> {
+                val (items, names) = src
+                val hits = ArrayList<Pair<Int, T>>()
+                for (i in names.indices) {
+                    if (i and 4095 == 0 && stale()) return emptyList()
+                    val n = names[i]
+                    val at = n.indexOf(q)
+                    if (at < 0 || !allowed(items[i])) continue
+                    // Titre qui commence par la recherche (ou un mot qui commence par elle) d'abord,
+                    // puis version française, puis anglaise.
+                    val start = if (at == 0 || n[at - 1] == ' ') 0 else 3
+                    hits.add((start + lang(items[i])) to items[i])
+                    if (hits.size >= 3000) break
+                }
+                return hits.sortedBy { it.first }.take(max).map { it.second }
+            }
             try {
                 if (f == Filter.ALL || f == Filter.CHANNELS) {
-                    out.addAll(Categories.allowedChannels().asSequence()
-                        .filter { normalize(it.name).contains(q) }.take(2000).toList()
-                        .sortedBy { langRank(it.name, it.group) }.take(60))
+                    val hidden = Categories.hidden(Categories.LIVE)
+                    val locked = if (Categories.unlocked) emptySet() else Categories.locked(Categories.LIVE, ChannelRepo.groups)
+                    out.addAll(find(SearchIndex.channels(), { it.group !in hidden && it.group !in locked },
+                        { langRank(it.name, it.group) }, 60))
                 }
-                if (f == Filter.ALL || f == Filter.MOVIES) {
+                if (!stale() && (f == Filter.ALL || f == Filter.MOVIES)) {
                     if (!Vod.moviesLoaded) Vod.loadMovies(prefs)
-                    out.addAll(Categories.allowedMovies().asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
-                        .sortedBy { langRank(it.name, it.category) }.take(120))
+                    val hidden = Categories.hidden(Categories.MOVIES)
+                    val locked = if (Categories.unlocked) emptySet() else Categories.locked(Categories.MOVIES, Vod.movieCategories)
+                    out.addAll(find(SearchIndex.movies(), { it.category !in hidden && it.category !in locked },
+                        { langRank(it.name, it.category) }, 120))
                 }
-                if (f == Filter.ALL || f == Filter.SERIES) {
+                if (!stale() && (f == Filter.ALL || f == Filter.SERIES)) {
                     if (!Vod.seriesLoaded) Vod.loadSeries(prefs)
-                    out.addAll(Categories.allowedSeries().asSequence().filter { normalize(it.name).contains(q) }.take(3000).toList()
-                        .sortedBy { langRank(it.name, it.category) }.take(120))
+                    val hidden = Categories.hidden(Categories.SERIES)
+                    val locked = if (Categories.unlocked) emptySet() else Categories.locked(Categories.SERIES, Vod.seriesCategories)
+                    out.addAll(find(SearchIndex.series(), { it.category !in hidden && it.category !in locked },
+                        { langRank(it.name, it.category) }, 120))
                 }
             } catch (t: Throwable) {
                 error = t.message ?: t.javaClass.simpleName
@@ -194,24 +218,10 @@ class SearchActivity : Activity() {
     }
 
     companion object {
-        private val marks = Regex("\\p{Mn}+")
-        private val french = Regex("(^|[^A-Z])(FR|FRA|FRE|FRENCH|TRUEFRENCH|VF|VFF|VFQ|FRANCE|MULTI)([^A-Z]|$)")
-        private val english = Regex("(^|[^A-Z])(EN|ENG|ENGLISH|UK|US|USA|VO)([^A-Z]|$)")
 
         /** 0 = version française, 1 = anglaise, 2 = autres langues (tri stable). */
-        fun langRank(name: String, category: String): Int {
-            val n = name.uppercase()
-            val c = category.uppercase()
-            return when {
-                french.containsMatchIn(n) -> 0
-                english.containsMatchIn(n) -> 1
-                french.containsMatchIn(c) -> 0
-                english.containsMatchIn(c) -> 1
-                else -> 2
-            }
-        }
+        fun langRank(name: String, category: String): Int = Text.langRank(name, category)
 
-        fun normalize(s: String): String =
-            marks.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), "").trim()
+        fun normalize(s: String): String = Text.simplify(s)
     }
 }
